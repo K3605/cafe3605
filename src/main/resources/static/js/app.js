@@ -20,6 +20,7 @@ let cartState = {
 
 let allMenuItems = [];
 let activeCategory = 'ALL';
+let activeSearchTerm = '';
 
 // Toast notification helper
 function showToast(message, type = 'success') {
@@ -240,19 +241,45 @@ function updateCartUI() {
 }
 
 // ---------------- DAILY ZONE MENU & CATEGORY FILTERING ----------------
-async function initDailyZoneMenu() {
-    try {
-        const res = await fetch('/api/menu');
-        if (res.ok) {
-            allMenuItems = await res.json();
-            renderDailyZoneItems();
-        }
-    } catch (err) {
-        console.error('Failed to load menu items:', err);
-    }
+function escapeHtmlAttr(value) {
+    return String(value || '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
 
-    // Category button filters
+async function fetchMenuData(url) {
+    const res = await fetch(url);
+    if (!res.ok) {
+        throw new Error(`HTTP ${res.status} from ${url}`);
+    }
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+        throw new Error(`Non-JSON response from ${url}`);
+    }
+    const data = await res.json();
+    if (!Array.isArray(data)) {
+        throw new Error(`Unexpected menu payload from ${url}`);
+    }
+    return data;
+}
+
+async function loadMenuItems() {
+    try {
+        return await fetchMenuData('/api/menu');
+    } catch (apiErr) {
+        console.warn('Backend /api/menu unavailable, falling back to static /data/menu.json:', apiErr.message);
+        return await fetchMenuData('/data/menu.json');
+    }
+}
+
+async function initDailyZoneMenu() {
+    // Bind category button filters before async fetch so UI responds immediately
     const catButtons = document.querySelectorAll('.category-card');
+    const searchInput = document.getElementById('menu-search-input');
+
     catButtons.forEach(btn => {
         btn.addEventListener('click', () => {
             catButtons.forEach(b => {
@@ -262,34 +289,50 @@ async function initDailyZoneMenu() {
             btn.classList.remove('bg-white/80', 'text-stone-800');
             btn.classList.add('bg-[#7F2417]', 'text-white', 'shadow-lg');
 
-            activeCategory = btn.getAttribute('data-category') || 'ALL';
-            renderDailyZoneItems();
+            activeCategory = (btn.getAttribute('data-category') || 'ALL').trim().toUpperCase();
+            activeSearchTerm = searchInput ? searchInput.value.trim().toLowerCase() : '';
+            renderDailyZoneItems(activeSearchTerm);
         });
     });
 
     // Search filter input
-    const searchInput = document.getElementById('menu-search-input');
     if (searchInput) {
         searchInput.addEventListener('input', (e) => {
-            renderDailyZoneItems(e.target.value.trim().toLowerCase());
+            activeSearchTerm = e.target.value.trim().toLowerCase();
+            renderDailyZoneItems(activeSearchTerm);
         });
     }
+
+    try {
+        allMenuItems = await loadMenuItems();
+    } catch (err) {
+        console.error('Failed to load menu items from API and static fallback:', err);
+        allMenuItems = [];
+        showToast('Unable to load menu items right now.', 'error');
+    }
+
+    renderDailyZoneItems(activeSearchTerm);
 }
 
-function renderDailyZoneItems(searchTerm = '') {
+function renderDailyZoneItems(searchTerm = activeSearchTerm) {
     const container = document.getElementById('daily-zone-items-grid');
     if (!container) return;
 
-    let filtered = allMenuItems;
-    if (activeCategory && activeCategory !== 'ALL') {
-        filtered = filtered.filter(item => item.category.toUpperCase() === activeCategory.toUpperCase());
+    const normalizedCategory = (activeCategory || 'ALL').trim().toUpperCase();
+    const normalizedSearch = (searchTerm || '').trim().toLowerCase();
+
+    let filtered = Array.isArray(allMenuItems) ? allMenuItems : [];
+    if (normalizedCategory !== 'ALL') {
+        filtered = filtered.filter(item =>
+            (item.category || '').trim().toUpperCase() === normalizedCategory
+        );
     }
 
-    if (searchTerm) {
-        filtered = filtered.filter(item => 
-            item.name.toLowerCase().includes(searchTerm) || 
-            item.description.toLowerCase().includes(searchTerm) ||
-            item.category.toLowerCase().includes(searchTerm)
+    if (normalizedSearch) {
+        filtered = filtered.filter(item =>
+            (item.name || '').toLowerCase().includes(normalizedSearch) ||
+            (item.description || '').toLowerCase().includes(normalizedSearch) ||
+            (item.category || '').toLowerCase().includes(normalizedSearch)
         );
     }
 
@@ -304,36 +347,44 @@ function renderDailyZoneItems(searchTerm = '') {
     }
 
     container.innerHTML = filtered.map(item => {
+        const safeId = escapeHtmlAttr(item.id);
+        const safeName = escapeHtmlAttr(item.name);
+        const safeCategory = escapeHtmlAttr(item.category);
+        const safeDescription = escapeHtmlAttr(item.description);
+        const safeBadge = escapeHtmlAttr(item.badge);
         const hasSizes = item.sizePrices && Object.keys(item.sizePrices).length > 0;
         const sizeOptionsHtml = hasSizes ? `
             <div class="mt-2 mb-3 flex items-center justify-center gap-1.5 flex-wrap">
-                ${Object.entries(item.sizePrices).map(([sName, sPrice], idx) => `
-                    <button type="button" onclick="selectItemSize('${item.id}', '${sName}', ${sPrice}, this)" class="size-pill-btn px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${idx === 0 ? 'bg-stone-900 text-white border-stone-900 active-size' : 'bg-stone-100 text-stone-700 border-stone-200'} transition hover:bg-stone-800 hover:text-white" data-size="${sName}" data-price="${sPrice}">
-                        ${sName}: ₹${sPrice}
+                ${Object.entries(item.sizePrices).map(([sName, sPrice], idx) => {
+                    const safeSizeName = escapeHtmlAttr(sName);
+                    return `
+                    <button type="button" onclick="selectItemSize(this.dataset.itemId, this.dataset.size, Number(this.dataset.price), this)" class="size-pill-btn px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${idx === 0 ? 'bg-stone-900 text-white border-stone-900 active-size' : 'bg-stone-100 text-stone-700 border-stone-200'} transition hover:bg-stone-800 hover:text-white" data-item-id="${safeId}" data-size="${safeSizeName}" data-price="${sPrice}">
+                        ${safeSizeName}: ₹${sPrice}
                     </button>
-                `).join('')}
+                `;
+                }).join('')}
             </div>
         ` : '';
 
         return `
-            <div class="bg-white rounded-3xl p-5 border border-stone-200/80 shadow-md hover:shadow-xl transition-all duration-300 flex flex-col justify-between group transform hover:-translate-y-1" id="card-${item.id}">
+            <div class="bg-white rounded-3xl p-5 border border-stone-200/80 shadow-md hover:shadow-xl transition-all duration-300 flex flex-col justify-between group transform hover:-translate-y-1" id="card-${safeId}">
                 <div>
                     <div class="relative overflow-hidden rounded-2xl mb-4 h-40 bg-stone-100">
-                        <img src="${item.imageUrl ? item.imageUrl + '?v=6' : '/images/hero_pizza.jpg'}" alt="${item.name}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
+                        <img src="${item.imageUrl ? item.imageUrl + '?v=6' : '/images/hero_pizza.jpg'}" alt="${safeName}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
                         <span class="absolute top-2.5 left-2.5 bg-black/60 backdrop-blur-xs text-white text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full tracking-wider">
-                            ${item.category}
+                            ${safeCategory}
                         </span>
                         ${item.badge ? `
                             <span class="absolute top-2.5 right-2.5 bg-[#B33012] text-white text-[10px] font-black uppercase px-2 py-0.5 rounded-md tracking-wider shadow">
-                                ${item.badge}
+                                ${safeBadge}
                             </span>
                         ` : ''}
                     </div>
-                    <h4 class="font-display text-lg text-stone-900 uppercase tracking-wide leading-tight mb-1 truncate" title="${item.name}">
-                        ${item.name}
+                    <h4 class="font-display text-lg text-stone-900 uppercase tracking-wide leading-tight mb-1 truncate" title="${safeName}">
+                        ${safeName}
                     </h4>
                     <p class="text-xs text-stone-500 font-medium leading-relaxed line-clamp-2 mb-2">
-                        ${item.description}
+                        ${safeDescription}
                     </p>
                 </div>
 
@@ -342,11 +393,11 @@ function renderDailyZoneItems(searchTerm = '') {
                     <div class="pt-2 border-t border-stone-100 flex items-center justify-between mt-1">
                         <div>
                             <span class="text-[10px] text-stone-400 font-bold block uppercase">Price</span>
-                            <span class="font-display text-base text-[#B33012] price-label" id="price-label-${item.id}">
-                                ${item.priceDisplay || '₹' + item.price}
+                            <span class="font-display text-base text-[#B33012] price-label" id="price-label-${safeId}">
+                                ${escapeHtmlAttr(item.priceDisplay || '₹' + item.price)}
                             </span>
                         </div>
-                        <button type="button" onclick="handleCardAddToCart('${item.id}', '${item.name}')" class="bg-[#F5A623] hover:bg-[#E09419] text-stone-950 font-bold text-xs uppercase px-4 py-2 rounded-full shadow-sm hover:shadow transition transform hover:scale-105 flex items-center gap-1.5">
+                        <button type="button" data-item-id="${safeId}" data-item-name="${safeName}" onclick="handleCardAddToCart(this.dataset.itemId, this.dataset.itemName)" class="bg-[#F5A623] hover:bg-[#E09419] text-stone-950 font-bold text-xs uppercase px-4 py-2 rounded-full shadow-sm hover:shadow transition transform hover:scale-105 flex items-center gap-1.5">
                             <svg class="w-3.5 h-3.5 text-stone-900" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
                             </svg>
