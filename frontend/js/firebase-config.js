@@ -2,6 +2,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import { getAnalytics, isSupported as isAnalyticsSupported } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-analytics.js';
 import { getAuth } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
+import { getFirestore } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 
 export const firebaseConfig = {
     apiKey: "AIzaSyBXmxZTKhzYyjFn81E2GevfeH5EHIhUruU",
@@ -13,9 +14,10 @@ export const firebaseConfig = {
     measurementId: "G-ZDKVZ9X5HD"
 };
 
-// Initialize Firebase App & Auth
+// Initialize Firebase App, Auth & Firestore
 export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
+export const db = getFirestore(app);
 
 // Initialize Analytics safely (skips gracefully in unsupported browsers/environments)
 export let analytics = null;

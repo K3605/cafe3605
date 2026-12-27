@@ -673,12 +673,59 @@ async function submitOrder(e) {
         return;
     }
 
+    const session = window.CoffeeGoAuth ? window.CoffeeGoAuth.getSession() : null;
     const orderId = 'CFG-' + (10000 + Math.floor(Math.random() * 90000));
+    const orderPayload = {
+        orderId,
+        status: 'CONFIRMED',
+        userId: session?.uid || '',
+        customerName: data.customerName,
+        email: session?.email || '',
+        phone: data.phone || session?.phone || '',
+        address: data.address,
+        paymentMethod: data.paymentMethod,
+        notes: data.notes,
+        items: cartState.items.map(item => ({ ...item })),
+        subtotal: cartState.subtotal,
+        discount: cartState.discount,
+        discountCode: cartState.discountCode || '',
+        deliveryFee: cartState.deliveryFee || 0,
+        total: cartState.total,
+        estimatedDeliveryMinutes: 30
+    };
+
+    const originalLabel = submitBtn ? submitBtn.textContent : 'CONFIRM ORDER';
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'PLACING ORDER...';
+    }
+
+    if (!window.CoffeeGoOrders || typeof window.CoffeeGoOrders.saveOrder !== 'function') {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = originalLabel;
+        }
+        showToast('Order service is still loading. Please try again in a moment.', 'error');
+        return;
+    }
+
+    const saved = await window.CoffeeGoOrders.saveOrder(orderPayload);
+    if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalLabel;
+    }
+
+    if (!saved.ok) {
+        showToast(saved.error || 'Could not save order to Firestore.', 'error');
+        return;
+    }
+
     const result = {
         success: true,
         orderId,
+        docId: saved.docId,
         status: 'CONFIRMED',
-        total: cartState.total,
+        total: orderPayload.total,
         estimatedDeliveryMinutes: 30,
         message: `Order #${orderId} placed successfully! Our courier is speeding to ${data.address} within our 30-minute guarantee!`
     };

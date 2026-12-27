@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin Orders - Coffee Go</title>
+    <meta name="description" content="Manage and view all Coffee Go orders stored in Firebase Firestore." />
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link rel="stylesheet" href="/css/styles.css" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📋</text></svg>" />
+</head>
+<body class="min-h-screen flex flex-col bg-[#ECE5DE] text-[#3E2018] selection:bg-[#F5A623] selection:text-[#3E2018]">
+
+    <!-- HEADER -->
+    <header class="bg-[#B33012] text-white shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
+            <a href="/" class="flex items-center gap-2 group shrink-0">
+                <img src="/images/coffeego_logo.png" alt="Coffee Go" class="h-14 w-auto object-contain drop-shadow group-hover:scale-105 transition-transform" />
+                <div class="leading-none">
+                    <span class="font-display text-2xl tracking-wider uppercase block">Coffee<span class="text-[#F5A623]">Go</span></span>
+                    <span class="text-[10px] font-extrabold uppercase tracking-widest text-amber-200">Admin Orders</span>
+                </div>
+            </a>
+
+            <div class="flex items-center gap-3">
+                <span id="live-status-pill" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/20 text-[11px] font-bold text-amber-100">
+                    <span id="live-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+                    <span id="live-status-text">Connecting...</span>
+                </span>
+                <a href="/" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F5A623] hover:bg-[#E09419] text-[#3E2018] text-xs font-extrabold uppercase tracking-wider shadow transition transform hover:scale-105">
+                    Back to Menu
+                </a>
+                <button type="button" id="admin-logout-btn" class="hidden px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold uppercase tracking-wider transition">
+                    Sign Out
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- TORN DIVIDER -->
+    <div class="relative bg-[#B33012] h-7 overflow-hidden" aria-hidden="true">
+        <svg class="absolute bottom-0 left-0 w-full h-7 text-[#ECE5DE]" viewBox="0 0 1200 40" preserveAspectRatio="none" fill="currentColor">
+            <path d="M0,40 L0,18 L30,26 L60,12 L95,24 L130,10 L170,22 L210,14 L250,28 L295,12 L340,25 L385,10 L430,23 L475,14 L520,27 L565,11 L610,24 L655,15 L700,28 L745,12 L790,23 L835,10 L880,25 L925,13 L970,27 L1015,14 L1060,24 L1105,11 L1150,25 L1200,14 L1200,40 Z" />
+        </svg>
+    </div>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+
+        <!-- AUTH REQUIRED GATE -->
+        <section id="auth-gate" class="hidden max-w-lg mx-auto mt-10 bg-white rounded-3xl p-8 sm:p-10 shadow-xl border border-[#3E2018]/10 text-center">
+            <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-[#B33012]/10 text-[#B33012] flex items-center justify-center">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                </svg>
+            </div>
+            <h1 class="font-display text-3xl uppercase text-[#7F2417] tracking-wide mb-2">Admin Sign-In Required</h1>
+            <p class="text-sm text-stone-500 font-medium mb-6">
+                Sign in with your Firebase account to view and manage customer orders from Firestore.
+            </p>
+            <a href="/login.html?redirect=%2Fadmin.html" class="inline-flex items-center justify-center px-8 py-3.5 rounded-full bg-[#F5A623] hover:bg-[#E09419] text-[#3E2018] font-extrabold text-sm uppercase tracking-wider shadow-lg transition">
+                Sign In with Firebase
+            </a>
+        </section>
+
+        <!-- DASHBOARD CONTENT -->
+        <section id="dashboard-content" class="hidden space-y-6">
+            <!-- Heading & Refresh -->
+            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                <div>
+                    <h1 class="font-display text-3xl sm:text-4xl uppercase text-[#7F2417] tracking-wide">
+                        Submitted Orders
+                    </h1>
+                    <p class="text-sm text-stone-600 font-medium mt-1">
+                        Real-time orders from Firebase Firestore (<span class="font-bold text-[#3E2018]">orders</span> collection).
+                    </p>
+                </div>
+                <button type="button" id="refresh-orders-btn" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#7F2417] hover:bg-[#B33012] text-white text-xs font-extrabold uppercase tracking-wider shadow transition self-start sm:self-auto">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    Refresh
+                </button>
+            </div>
+
+            <!-- KPI SUMMARY CARDS -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-stone-200/80">
+                    <p class="text-[11px] font-extrabold uppercase tracking-wider text-stone-500">Total Orders</p>
+                    <p id="stat-total" class="font-display text-3xl text-[#3E2018] mt-1">0</p>
+                </div>
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-stone-200/80">
+                    <p class="text-[11px] font-extrabold uppercase tracking-wider text-stone-500">Active Orders</p>
+                    <p id="stat-active" class="font-display text-3xl text-[#B33012] mt-1">0</p>
+                </div>
+                <div class="bg-white rounded-2xl p-5 shadow-sm border border-stone-200/80">
+                    <p class="text-[11px] font-extrabold uppercase tracking-wider text-stone-500">Delivered</p>
+                    <p id="stat-delivered" class="font-display text-3xl text-emerald-700 mt-1">0</p>
+                </div>
+                <div class="bg-[#B33012] text-white rounded-2xl p-5 shadow-md">
+                    <p class="text-[11px] font-extrabold uppercase tracking-wider text-amber-200">Total Revenue</p>
+                    <p id="stat-revenue" class="font-display text-3xl text-[#F5A623] mt-1">₹ 0</p>
+                </div>
+            </div>
+
+            <!-- SEARCH & STATUS FILTERS -->
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-stone-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div class="flex items-center bg-[#F4EFEA] rounded-full px-4 py-2 border border-stone-200 focus-within:ring-2 focus-within:ring-[#F5A623] flex-1 max-w-md">
+                    <svg class="w-4 h-4 text-stone-400 mr-2.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                    <input id="admin-search-input" type="text" placeholder="Search order ID, name, email, phone, address, or item..."
+                        class="w-full bg-transparent text-xs sm:text-sm font-medium outline-none placeholder-stone-400" />
+                </div>
+
+                <div id="status-filter-bar" class="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0">
+                    <button type="button" data-status="ALL" class="status-filter-btn px-3.5 py-1.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-[#B33012] text-white shrink-0">All</button>
+                    <button type="button" data-status="CONFIRMED" class="status-filter-btn px-3.5 py-1.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-[#F4EFEA] text-stone-700 hover:bg-stone-200 shrink-0">Confirmed</button>
+                    <button type="button" data-status="PREPARING" class="status-filter-btn px-3.5 py-1.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-[#F4EFEA] text-stone-700 hover:bg-stone-200 shrink-0">Preparing</button>
+                    <button type="button" data-status="OUT_FOR_DELIVERY" class="status-filter-btn px-3.5 py-1.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-[#F4EFEA] text-stone-700 hover:bg-stone-200 shrink-0">Out for Delivery</button>
+                    <button type="button" data-status="DELIVERED" class="status-filter-btn px-3.5 py-1.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-[#F4EFEA] text-stone-700 hover:bg-stone-200 shrink-0">Delivered</button>
+                    <button type="button" data-status="CANCELLED" class="status-filter-btn px-3.5 py-1.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-[#F4EFEA] text-stone-700 hover:bg-stone-200 shrink-0">Cancelled</button>
+                </div>
+            </div>
+
+            <!-- ERROR ALERT -->
+            <div id="orders-error" role="alert" class="hidden px-5 py-4 rounded-2xl bg-red-50 border border-[#B33012]/30 text-[#7F2417] text-sm font-semibold"></div>
+
+            <!-- LOADING STATE -->
+            <div id="orders-loading" class="py-16 text-center text-stone-500">
+                <div class="w-8 h-8 mx-auto mb-3 border-4 border-[#F5A623]/40 border-t-[#B33012] rounded-full animate-spin"></div>
+                <p class="font-bold text-sm">Loading orders from Firestore...</p>
+            </div>
+
+            <!-- ORDERS LIST -->
+            <div id="orders-list" class="space-y-5"></div>
+        </section>
+    </main>
+
+    <!-- TOAST -->
+    <div id="toast" class="fixed bottom-6 right-6 opacity-0 pointer-events-none transform translate-y-8 transition-all duration-300 z-50"></div>
+
+    <script type="module">
+        import { CoffeeGoAuth as auth } from '/js/auth.js?v=4';
+        import { CoffeeGoOrders as ordersApi, ORDER_STATUSES } from '/js/orders.js?v=1';
+
+        const els = {
+            authGate: document.getElementById('auth-gate'),
+            dashboard: document.getElementById('dashboard-content'),
+            logoutBtn: document.getElementById('admin-logout-btn'),
+            livePill: document.getElementById('live-status-pill'),
+            liveDot: document.getElementById('live-status-dot'),
+            liveText: document.getElementById('live-status-text'),
+            statTotal: document.getElementById('stat-total'),
+            statActive: document.getElementById('stat-active'),
+            statDelivered: document.getElementById('stat-delivered'),
+            statRevenue: document.getElementById('stat-revenue'),
+            searchInput: document.getElementById('admin-search-input'),
+            filterBtns: Array.from(document.querySelectorAll('.status-filter-btn')),
+            refreshBtn: document.getElementById('refresh-orders-btn'),
+            error: document.getElementById('orders-error'),
+            loading: document.getElementById('orders-loading'),
+            list: document.getElementById('orders-list'),
+            toast: document.getElementById('toast')
+        };
+
+        let allOrders = [];
+        let activeStatus = 'ALL';
+        let searchTerm = '';
+        let unsubscribe = null;
+
+        function esc(value) {
+            return String(value ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function showToast(message, type = 'success') {
+            const bg = type === 'success' ? 'bg-[#181E21]' : 'bg-[#B33012]';
+            els.toast.className = `fixed bottom-6 right-6 ${bg} text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 z-50 transition-all duration-300 text-sm font-semibold`;
+            els.toast.textContent = message;
+            clearTimeout(window.__adminToast);
+            window.__adminToast = setTimeout(() => {
+                els.toast.className = 'fixed bottom-6 right-6 opacity-0 pointer-events-none transform translate-y-8 transition-all duration-300 z-50';
+            }, 3200);
+        }
+
+        function setLiveStatus(state, text) {
+            els.livePill.classList.remove('hidden');
+            els.liveText.textContent = text;
+            const color = state === 'live' ? 'bg-emerald-400' : state === 'error' ? 'bg-red-300' : 'bg-amber-400';
+            els.liveDot.className = `w-2 h-2 rounded-full ${color}`;
+        }
+
+        function formatTimestamp(ms, iso) {
+            if (!ms && !iso) return 'Just now';
+            const date = ms ? new Date(ms) : new Date(iso);
+            if (Number.isNaN(date.getTime())) return 'Just now';
+            return date.toLocaleString('en-IN', {
+                dateStyle: 'medium',
+                timeStyle: 'short'
+            });
+        }
+
+        function statusBadgeClasses(status) {
+            switch (status) {
+                case 'DELIVERED':
+                    return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+                case 'OUT_FOR_DELIVERY':
+                    return 'bg-amber-100 text-amber-900 border-amber-300';
+                case 'PREPARING':
+                    return 'bg-orange-100 text-orange-800 border-orange-200';
+                case 'CANCELLED':
+                    return 'bg-red-100 text-[#7F2417] border-red-200';
+                default:
+                    return 'bg-stone-100 text-[#3E2018] border-stone-200';
+            }
+        }
+
+        function statusLabel(status) {
+            return String(status || 'CONFIRMED').replace(/_/g, ' ');
+        }
+
+        function updateStats() {
+            const totalCount = allOrders.length;
+            const deliveredCount = allOrders.filter((o) => o.status === 'DELIVERED').length;
+            const activeCount = allOrders.filter((o) =>
+                ['CONFIRMED', 'PREPARING', 'OUT_FOR_DELIVERY'].includes(o.status)
+            ).length;
+            const revenue = allOrders
+                .filter((o) => o.status !== 'CANCELLED')
+                .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+
+            els.statTotal.textContent = String(totalCount);
+            els.statActive.textContent = String(activeCount);
+            els.statDelivered.textContent = String(deliveredCount);
+            els.statRevenue.textContent = `₹ ${revenue.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+        }
+
+        function renderOrders() {
+            updateStats();
+            let filtered = allOrders;
+
+            if (activeStatus !== 'ALL') {
+                filtered = filtered.filter((o) => o.status === activeStatus);
+            }
+
+            if (searchTerm) {
+                filtered = filtered.filter((o) => {
+                    const itemsText = o.items.map((i) => `${i.name} ${i.size || ''}`).join(' ');
+                    const hay = `${o.orderId} ${o.customerName} ${o.email} ${o.phone} ${o.address} ${o.paymentMethod} ${itemsText}`.toLowerCase();
+                    return hay.includes(searchTerm);
+                });
+            }
+
+            if (filtered.length === 0) {
+                els.list.innerHTML = `
+                    <div class="bg-white rounded-3xl p-12 text-center border border-stone-200/80 shadow-sm">
+                        <p class="font-display text-2xl uppercase text-[#7F2417] mb-1">No Orders Found</p>
+                        <p class="text-sm text-stone-500 font-medium">
+                            ${allOrders.length === 0
+                                ? 'No orders have been submitted to Firestore yet.'
+                                : 'Try clearing your search or selecting a different status filter.'}
+                        </p>
+                    </div>
+                `;
+                return;
+            }
+
+            els.list.innerHTML = filtered.map((order) => {
+                const itemsHtml = order.items.map((item) => {
+                    const qty = Number(item.quantity) || 1;
+                    const unitPrice = Number(item.unitPrice) || 0;
+                    const lineTotal = Number(item.totalPrice) || qty * unitPrice;
+                    const custom = Array.isArray(item.customizations) && item.customizations.length > 0
+                        ? `<p class="text-[11px] text-amber-800 mt-0.5">${esc(item.customizations.join(' · '))}</p>`
+                        : '';
+                    const thumb = item.imageUrl
+                        ? `<img src="${esc(item.imageUrl)}" alt="${esc(item.name)}" class="w-11 h-11 rounded-xl object-cover bg-stone-100 shrink-0" />`
+                        : `<div class="w-11 h-11 rounded-xl bg-[#F4EFEA] text-[#7F2417] flex items-center justify-center font-black text-xs shrink-0">CG</div>`;
+
+                    return `
+                        <div class="flex items-center justify-between gap-3 py-2.5 border-b border-stone-100 last:border-b-0">
+                            <div class="flex items-center gap-3 min-w-0">
+                                ${thumb}
+                                <div class="min-w-0">
+                                    <p class="font-bold text-sm text-[#3E2018] truncate">${esc(item.name)}</p>
+                                    <p class="text-xs text-stone-500 font-medium">${esc(item.size || 'Regular')} · ${qty} × ₹${unitPrice.toFixed(2)}</p>
+                                    ${custom}
+                                </div>
+                            </div>
+                            <span class="font-display text-sm text-[#7F2417] shrink-0">₹${lineTotal.toFixed(2)}</span>
+                        </div>
+                    `;
+                }).join('');
+
+                const optionsHtml = ORDER_STATUSES.map((st) =>
+                    `<option value="${st}" ${order.status === st ? 'selected' : ''}>${statusLabel(st)}</option>`
+                ).join('');
+
+                return `
+                    <article class="bg-white rounded-3xl shadow-md border border-stone-200/80 overflow-hidden">
+                        <!-- Card Top Bar -->
+                        <div class="bg-[#F4EFEA] px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-200/80">
+                            <div class="flex flex-wrap items-center gap-2.5">
+                                <span class="font-display text-xl text-[#B33012] tracking-wide">${esc(order.orderId)}</span>
+                                <span class="px-3 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider border ${statusBadgeClasses(order.status)}">
+                                    ${esc(statusLabel(order.status))}
+                                </span>
+                                <span class="text-xs font-medium text-stone-500">${esc(formatTimestamp(order.createdAtMs, order.createdAtIso))}</span>
+                            </div>
+
+                            <div class="flex items-center gap-2">
+                                <label class="text-[10px] font-extrabold uppercase tracking-wider text-stone-500">Status</label>
+                                <select data-doc-id="${esc(order.docId)}" class="order-status-select px-3 py-1.5 rounded-xl bg-white border border-stone-300 text-xs font-bold text-[#3E2018] outline-none focus:border-[#F5A623]">
+                                    ${optionsHtml}
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Card Body -->
+                        <div class="p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+                            <!-- Customer Details -->
+                            <div class="lg:col-span-5 space-y-3 text-sm">
+                                <h3 class="text-[11px] font-extrabold uppercase tracking-wider text-[#B33012]">Customer Details</h3>
+                                <div class="space-y-2 bg-[#F4EFEA]/60 rounded-2xl p-4 border border-stone-200/60">
+                                    <div>
+                                        <span class="text-[10px] font-bold uppercase text-stone-400 block">Name</span>
+                                        <span class="font-bold text-[#3E2018]">${esc(order.customerName)}</span>
+                                    </div>
+                                    <div>
+                                        <span class="text-[10px] font-bold uppercase text-stone-400 block">Email</span>
+                                        ${order.email
+                                            ? `<a href="mailto:${esc(order.email)}" class="font-semibold text-[#7F2417] hover:underline break-all">${esc(order.email)}</a>`
+                                            : `<span class="text-stone-400 italic text-xs">Not provided (Phone sign-in)</span>`}
+                                    </div>
+                                    <div>
+                                        <span class="text-[10px] font-bold uppercase text-stone-400 block">Phone Number</span>
+                                        ${order.phone
+                                            ? `<a href="tel:${esc(order.phone)}" class="font-semibold text-[#7F2417] hover:underline">${esc(order.phone)}</a>`
+                                            : `<span class="text-stone-400 italic text-xs">Not provided</span>`}
+                                    </div>
+                                    <div>
+                                        <span class="text-[10px] font-bold uppercase text-stone-400 block">Delivery Address</span>
+                                        <p class="font-medium text-stone-700 leading-snug">${esc(order.address || '—')}</p>
+                                    </div>
+                                    <div class="pt-2 border-t border-stone-200/70 flex items-center justify-between text-xs">
+                                        <span class="text-stone-500 font-semibold">Payment</span>
+                                        <span class="font-extrabold text-[#3E2018] uppercase">${esc(order.paymentMethod)}</span>
+                                    </div>
+                                    ${order.notes ? `
+                                        <div class="pt-2 border-t border-stone-200/70">
+                                            <span class="text-[10px] font-bold uppercase text-stone-400 block">Order Notes</span>
+                                            <p class="text-xs font-medium text-stone-600">${esc(order.notes)}</p>
+                                        </div>
+                                    ` : ''}
+                                </div>
+                            </div>
+
+                            <!-- Ordered Items & Totals -->
+                            <div class="lg:col-span-7 flex flex-col justify-between">
+                                <div>
+                                    <h3 class="text-[11px] font-extrabold uppercase tracking-wider text-[#B33012] mb-2">
+                                        Ordered Items (${order.items.reduce((s, i) => s + (Number(i.quantity) || 1), 0)})
+                                    </h3>
+                                    <div class="bg-stone-50/70 rounded-2xl px-4 py-2 border border-stone-200/60">
+                                        ${itemsHtml || '<p class="text-xs text-stone-400 py-3">No items recorded.</p>'}
+                                    </div>
+                                </div>
+
+                                <div class="mt-4 pt-4 border-t border-stone-200 space-y-1 text-sm">
+                                    <div class="flex justify-between text-stone-500 font-medium text-xs">
+                                        <span>Subtotal</span>
+                                        <span>₹ ${Number(order.subtotal).toFixed(2)}</span>
+                                    </div>
+                                    ${Number(order.discount) > 0 ? `
+                                        <div class="flex justify-between text-emerald-700 font-semibold text-xs">
+                                            <span>Discount ${order.discountCode ? `(${esc(order.discountCode)})` : ''}</span>
+                                            <span>-₹ ${Number(order.discount).toFixed(2)}</span>
+                                        </div>
+                                    ` : ''}
+                                    <div class="flex justify-between items-baseline pt-1">
+                                        <span class="font-extrabold uppercase text-xs tracking-wider text-[#3E2018]">Total</span>
+                                        <span class="font-display text-2xl text-[#B33012]">₹ ${Number(order.total).toFixed(2)}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+
+            // Wire status update dropdowns
+            document.querySelectorAll('.order-status-select').forEach((sel) => {
+                sel.addEventListener('change', async () => {
+                    const docId = sel.getAttribute('data-doc-id');
+                    const nextStatus = sel.value;
+                    sel.disabled = true;
+                    const res = await ordersApi.updateOrderStatus(docId, nextStatus);
+                    sel.disabled = false;
+                    if (res.ok) {
+                        showToast(`Order updated to ${statusLabel(nextStatus)}`);
+                    } else {
+                        showToast(res.error || 'Could not update status', 'error');
+                    }
+                });
+            });
+        }
+
+        function startListening() {
+            if (unsubscribe) {
+                unsubscribe();
+                unsubscribe = null;
+            }
+            els.error.classList.add('hidden');
+            els.loading.classList.remove('hidden');
+            setLiveStatus('connecting', 'Syncing...');
+
+            unsubscribe = ordersApi.subscribeOrders(
+                (orders) => {
+                    allOrders = orders;
+                    els.loading.classList.add('hidden');
+                    els.error.classList.add('hidden');
+                    setLiveStatus('live', 'Live Sync');
+                    renderOrders();
+                },
+                (message) => {
+                    els.loading.classList.add('hidden');
+                    els.error.textContent = message;
+                    els.error.classList.remove('hidden');
+                    setLiveStatus('error', 'Sync Error');
+                }
+            );
+        }
+
+        async function manualRefresh() {
+            els.error.classList.add('hidden');
+            const res = await ordersApi.fetchOrders();
+            if (res.ok) {
+                allOrders = res.orders;
+                els.loading.classList.add('hidden');
+                setLiveStatus('live', 'Live Sync');
+                renderOrders();
+                showToast('Orders refreshed');
+            } else {
+                els.loading.classList.add('hidden');
+                els.error.textContent = res.error;
+                els.error.classList.remove('hidden');
+                setLiveStatus('error', 'Sync Error');
+            }
+        }
+
+        // Event bindings
+        els.searchInput.addEventListener('input', (e) => {
+            searchTerm = e.target.value.trim().toLowerCase();
+            renderOrders();
+        });
+
+        els.filterBtns.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                activeStatus = btn.getAttribute('data-status') || 'ALL';
+                els.filterBtns.forEach((b) => {
+                    const active = b === btn;
+                    b.className = active
+                        ? 'status-filter-btn px-3.5 py-1.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-[#B33012] text-white shrink-0'
+                        : 'status-filter-btn px-3.5 py-1.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-[#F4EFEA] text-stone-700 hover:bg-stone-200 shrink-0';
+                });
+                renderOrders();
+            });
+        });
+
+        els.refreshBtn.addEventListener('click', manualRefresh);
+
+        els.logoutBtn.addEventListener('click', async () => {
+            if (unsubscribe) {
+                unsubscribe();
+                unsubscribe = null;
+            }
+            await auth.logout();
+            window.location.href = '/login.html?redirect=%2Fadmin.html';
+        });
+
+        function applyAuthState() {
+            if (auth.isAuthenticated()) {
+                els.authGate.classList.add('hidden');
+                els.dashboard.classList.remove('hidden');
+                els.logoutBtn.classList.remove('hidden');
+                startListening();
+            } else {
+                if (unsubscribe) {
+                    unsubscribe();
+                    unsubscribe = null;
+                }
+                els.dashboard.classList.add('hidden');
+                els.logoutBtn.classList.add('hidden');
+                els.livePill.classList.add('hidden');
+                els.authGate.classList.remove('hidden');
+            }
+        }
+
+        auth.waitForAuthReady().then(applyAuthState);
+        window.addEventListener('coffeego:auth-changed', applyAuthState);
+    </script>
+</body>
+</html>
