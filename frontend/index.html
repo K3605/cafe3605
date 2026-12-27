@@ -58,7 +58,11 @@
                     <div id="nav-user-menu" class="hidden absolute right-0 mt-2 w-60 bg-white text-[#3E2018] rounded-2xl shadow-2xl border border-stone-200 p-4 z-50">
                         <p class="text-[10px] font-extrabold uppercase tracking-wider text-[#B33012]">Signed In</p>
                         <p id="nav-user-name" class="font-display text-lg text-[#3E2018] truncate mt-0.5"></p>
-                        <p id="nav-user-id" class="text-xs font-medium text-stone-500 truncate mb-3"></p>
+                        <p id="nav-user-id" class="text-xs font-medium text-stone-500 truncate mb-2"></p>
+                        <div id="nav-unverified-box" class="hidden mb-3 p-2.5 rounded-xl bg-amber-50 border border-[#F5A623]/60 text-[11px] font-semibold text-[#3E2018] flex items-center justify-between gap-2">
+                            <span>Email unverified</span>
+                            <button type="button" id="nav-resend-verify-btn" class="font-extrabold text-[#B33012] hover:underline shrink-0">Resend</button>
+                        </div>
                         <div class="flex flex-col gap-2 pt-2 border-t border-stone-100">
                             <a href="/login.html" class="text-center text-xs font-extrabold uppercase tracking-wider py-2 rounded-xl bg-[#F4EFEA] hover:bg-[#ECE5DE] text-[#7F2417] transition">Account</a>
                             <a href="/admin.html" id="nav-admin-orders-link" class="hidden text-center text-xs font-extrabold uppercase tracking-wider py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-[#3E2018] transition">Admin Orders</a>
@@ -1063,9 +1067,9 @@
     <div id="toast" class="fixed bottom-6 right-6 opacity-0 pointer-events-none transform translate-y-8 transition-all duration-300 z-50"></div>
 
     <!-- Client Script -->
-    <script type="module" src="/js/auth.js?v=6"></script>
+    <script type="module" src="/js/auth.js?v=7"></script>
     <script type="module" src="/js/orders.js?v=3"></script>
     <script src="/js/menu-data.js?v=1"></script>
-    <script src="/js/app.js?v=16"></script>
+    <script src="/js/app.js?v=17"></script>
 </body>
 </html>

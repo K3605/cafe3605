@@ -106,6 +106,28 @@ function isAdmin() {
     return email.trim().toLowerCase() === ADMIN_EMAIL;
 }
 
+function isEmailVerified() {
+    const user = auth.currentUser;
+    if (!user) return false;
+    // Phone-auth users backed by our synthetic internal email alias verified via SMS OTP
+    if (isSyntheticPhoneEmail(user.email || '')) return true;
+    return user.emailVerified === true;
+}
+
+async function reloadCurrentUser() {
+    const user = auth.currentUser;
+    if (!user) return null;
+    try {
+        await user.reload();
+    } catch {
+        // Return cached user state if reload fails (e.g. offline)
+    }
+    const session = userToSession(auth.currentUser);
+    writeSessionCache(session);
+    emitAuthChanged(session);
+    return auth.currentUser;
+}
+
 function getCurrentUser() {
     return auth.currentUser || null;
 }
@@ -428,6 +450,8 @@ export const CoffeeGoAuth = {
     formatFirebaseError,
     getSession,
     isAuthenticated,
+    isEmailVerified,
+    reloadCurrentUser,
     isAdmin,
     ADMIN_EMAIL,
     getCurrentUser,

@@ -648,6 +648,22 @@ function closeCheckoutModal() {
 
 let isSubmittingOrder = false;
 
+async function ensureEmailVerifiedForOrder() {
+    if (!window.CoffeeGoAuth) return false;
+    if (typeof window.CoffeeGoAuth.reloadCurrentUser === 'function') {
+        await window.CoffeeGoAuth.reloadCurrentUser();
+    }
+    const verified = typeof window.CoffeeGoAuth.isEmailVerified === 'function'
+        ? window.CoffeeGoAuth.isEmailVerified()
+        : Boolean(window.CoffeeGoAuth.getCurrentUser?.()?.emailVerified);
+
+    if (!verified) {
+        showToast('Please verify your email address before placing an order. Check your inbox for the verification link.', 'error');
+        return false;
+    }
+    return true;
+}
+
 async function submitOrder(e) {
     e.preventDefault();
     if (isSubmittingOrder) return;
@@ -669,6 +685,9 @@ async function submitOrder(e) {
 
     const allowed = await ensureAuthenticatedForOrder('place an order', submitBtn);
     if (!allowed) return;
+
+    const emailVerified = await ensureEmailVerifiedForOrder();
+    if (!emailVerified) return;
 
     const data = {
         customerName: form.customerName.value.trim(),
@@ -928,6 +947,8 @@ function initAuthHeader() {
     const userMenu = document.getElementById('nav-user-menu');
     const userName = document.getElementById('nav-user-name');
     const userId = document.getElementById('nav-user-id');
+    const unverifiedBox = document.getElementById('nav-unverified-box');
+    const resendVerifyBtn = document.getElementById('nav-resend-verify-btn');
     const adminLink = document.getElementById('nav-admin-orders-link');
     const logoutBtn = document.getElementById('nav-logout-btn');
     if (!userBtn) return;
@@ -950,12 +971,30 @@ function initAuthHeader() {
             userBtn.title = `Signed in as ${session.fullName || session.identifier}`;
             if (userName) userName.textContent = session.fullName || 'Coffee Go Member';
             if (userId) userId.textContent = session.identifier || '';
+            if (unverifiedBox) {
+                unverifiedBox.classList.toggle('hidden', !(session.email && !session.emailVerified));
+            }
         } else {
             if (userDot) userDot.classList.add('hidden');
+            if (unverifiedBox) unverifiedBox.classList.add('hidden');
             userBtn.title = 'Sign In / Create Account';
             if (userMenu) userMenu.classList.add('hidden');
         }
     };
+
+    if (resendVerifyBtn) {
+        resendVerifyBtn.addEventListener('click', async () => {
+            if (!window.CoffeeGoAuth || typeof window.CoffeeGoAuth.resendVerificationEmail !== 'function') return;
+            resendVerifyBtn.disabled = true;
+            const res = await window.CoffeeGoAuth.resendVerificationEmail();
+            resendVerifyBtn.disabled = false;
+            if (res.ok) {
+                showToast('Verification email sent! Check your inbox.');
+            } else {
+                showToast(res.error || 'Could not resend verification email.', 'error');
+            }
+        });
+    }
 
     userBtn.addEventListener('click', (e) => {
         e.stopPropagation();
