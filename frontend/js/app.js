@@ -1,5 +1,6 @@
 // Coffee Go - Static Client-Side Web App (INR ₹ Pricing, Browser-Only State)
 document.addEventListener('DOMContentLoaded', () => {
+    initAuthHeader();
     initDailyZoneMenu();
     initCart();
     initNewsletter();
@@ -545,6 +546,16 @@ function openCheckoutModal() {
         modal.classList.remove('hidden');
         const checkoutTotal = document.getElementById('checkout-modal-total');
         if (checkoutTotal) checkoutTotal.textContent = `₹ ${cartState.total.toFixed(2)}`;
+        const session = window.CoffeeGoAuth ? window.CoffeeGoAuth.getSession() : null;
+        const form = document.getElementById('checkout-form');
+        if (session && form) {
+            if (form.customerName && !form.customerName.value && session.fullName) {
+                form.customerName.value = session.fullName;
+            }
+            if (form.phone && !form.phone.value && session.phoneDigits) {
+                form.phone.value = session.phoneDigits;
+            }
+        }
     }
 }
 
@@ -739,6 +750,62 @@ function recalculateCustomPizzaPrice() {
 
     const priceEl = document.getElementById('custom-pizza-live-price');
     if (priceEl) priceEl.textContent = `₹ ${total.toFixed(2)}`;
+}
+
+// ---------------- HEADER ACCOUNT & SESSION ----------------
+function initAuthHeader() {
+    const userBtn = document.getElementById('nav-user-btn');
+    const userDot = document.getElementById('nav-user-dot');
+    const userMenu = document.getElementById('nav-user-menu');
+    const userName = document.getElementById('nav-user-name');
+    const userId = document.getElementById('nav-user-id');
+    const logoutBtn = document.getElementById('nav-logout-btn');
+    if (!userBtn) return;
+
+    const getSession = () => (window.CoffeeGoAuth ? window.CoffeeGoAuth.getSession() : null);
+
+    const refreshHeader = () => {
+        const session = getSession();
+        if (session) {
+            if (userDot) userDot.classList.remove('hidden');
+            userBtn.title = `Signed in as ${session.fullName || session.identifier}`;
+            if (userName) userName.textContent = session.fullName || 'Coffee Go Member';
+            if (userId) userId.textContent = session.identifier || '';
+        } else {
+            if (userDot) userDot.classList.add('hidden');
+            userBtn.title = 'Sign In / Create Account';
+            if (userMenu) userMenu.classList.add('hidden');
+        }
+    };
+
+    userBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const session = getSession();
+        if (!session) {
+            window.location.href = '/login.html';
+            return;
+        }
+        if (userMenu) userMenu.classList.toggle('hidden');
+    });
+
+    if (logoutBtn) {
+        logoutBtn.addEventListener('click', () => {
+            if (window.CoffeeGoAuth) window.CoffeeGoAuth.logout();
+            refreshHeader();
+            showToast('You have been signed out.');
+        });
+    }
+
+    document.addEventListener('click', (e) => {
+        if (userMenu && !userMenu.classList.contains('hidden')) {
+            const wrapper = document.getElementById('nav-user-wrapper');
+            if (wrapper && !wrapper.contains(e.target)) {
+                userMenu.classList.add('hidden');
+            }
+        }
+    });
+
+    refreshHeader();
 }
 
 function initSmoothScroll() {

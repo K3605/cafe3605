@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sign In / Register - Coffee Go</title>
+    <meta name="description" content="Sign up with email or phone OTP verification and set a password for instant Coffee Go login." />
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link rel="stylesheet" href="/css/styles.css" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>☕</text></svg>" />
+</head>
+<body class="min-h-screen flex flex-col bg-[#ECE5DE] text-[#3E2018] selection:bg-[#F5A623] selection:text-[#3E2018]">
+
+    <!-- TOP CAFE HEADER -->
+    <header class="bg-[#B33012] text-white shadow-sm">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
+            <a href="/" class="flex items-center gap-2 group">
+                <img src="/images/coffeego_logo.png" alt="Coffee Go" class="h-14 w-auto object-contain drop-shadow group-hover:scale-105 transition-transform" />
+                <span class="font-display text-2xl tracking-wider uppercase">Coffee<span class="text-[#F5A623]">Go</span></span>
+            </a>
+
+            <a href="/" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F5A623] hover:bg-[#E09419] text-[#3E2018] text-xs font-extrabold uppercase tracking-wider shadow transition transform hover:scale-105">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+                </svg>
+                Back to Menu
+            </a>
+        </div>
+    </header>
+
+    <!-- TORN PAPER DIVIDER -->
+    <div class="relative bg-[#B33012] h-7 overflow-hidden" aria-hidden="true">
+        <svg class="absolute bottom-0 left-0 w-full h-7 text-[#ECE5DE]" viewBox="0 0 1200 40" preserveAspectRatio="none" fill="currentColor">
+            <path d="M0,40 L0,18 L30,26 L60,12 L95,24 L130,10 L170,22 L210,14 L250,28 L295,12 L340,25 L385,10 L430,23 L475,14 L520,27 L565,11 L610,24 L655,15 L700,28 L745,12 L790,23 L835,10 L880,25 L925,13 L970,27 L1015,14 L1060,24 L1105,11 L1150,25 L1200,14 L1200,40 Z" />
+        </svg>
+    </div>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 flex items-center justify-center px-4 sm:px-6 py-10 sm:py-14">
+        <div class="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 rounded-3xl overflow-hidden shadow-2xl border border-[#3E2018]/10 bg-white">
+
+            <!-- LEFT WARM BRAND PANEL -->
+            <div class="lg:col-span-5 bg-[#B33012] text-white p-8 sm:p-10 flex flex-col justify-between relative overflow-hidden">
+                <div class="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-[#F5A623]/20 pointer-events-none"></div>
+                <div class="absolute -bottom-20 -left-14 w-56 h-56 rounded-full bg-[#7F2417]/60 pointer-events-none"></div>
+
+                <div class="relative z-10">
+                    <p class="font-script text-[#F5A623] text-lg sm:text-xl uppercase tracking-wide mb-2 -rotate-1">
+                        Hot &amp; Fresh ★
+                    </p>
+                    <h1 class="font-display text-4xl sm:text-5xl uppercase leading-none tracking-wide mb-4">
+                        Brew. Bite.<br />
+                        <span class="text-[#F5A623]">Order Fast.</span>
+                    </h1>
+                    <p class="text-sm text-amber-50/90 leading-relaxed font-medium">
+                        Verify once with an OTP and set your password. Next time, skip the OTP and sign in directly with your email or phone and password!
+                    </p>
+                </div>
+
+                <div class="relative z-10 mt-8 pt-6 border-t border-white/15 space-y-3 text-xs font-semibold text-amber-50/95">
+                    <div class="flex items-center gap-3">
+                        <span class="w-8 h-8 rounded-full bg-[#F5A623] text-[#3E2018] flex items-center justify-center shrink-0 font-black">1</span>
+                        <span>Sign up with Email or Phone</span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="w-8 h-8 rounded-full bg-[#F5A623] text-[#3E2018] flex items-center justify-center shrink-0 font-black">2</span>
+                        <span>Verify 6-digit OTP once</span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="w-8 h-8 rounded-full bg-[#F5A623] text-[#3E2018] flex items-center justify-center shrink-0 font-black">3</span>
+                        <span>Set password &amp; log in directly forever</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- RIGHT AUTH PANEL -->
+            <div class="lg:col-span-7 p-7 sm:p-10 bg-white">
+                <div class="mb-5">
+                    <h2 id="auth-heading" class="font-display text-3xl uppercase text-[#7F2417] tracking-wide">
+                        Welcome Back
+                    </h2>
+                    <p id="auth-subheading" class="text-sm text-stone-500 font-medium mt-1">
+                        Log in directly with your email or phone and password.
+                    </p>
+                    <svg class="w-12 h-2.5 mt-2" viewBox="0 0 50 10" fill="none" aria-hidden="true">
+                        <path d="M2 2C16 10 34 10 48 2" stroke="#F5A623" stroke-width="4" stroke-linecap="round" />
+                    </svg>
+                </div>
+
+                <!-- LOG IN / SIGN UP TABS -->
+                <div id="auth-tabs" class="grid grid-cols-2 p-1.5 bg-[#F4EFEA] rounded-2xl mb-5 border border-[#3E2018]/10" role="tablist">
+                    <button type="button" id="tab-login" role="tab" aria-selected="true"
+                        class="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold uppercase tracking-wider transition-all bg-[#B33012] text-white shadow-md">
+                        Log In
+                    </button>
+                    <button type="button" id="tab-signup" role="tab" aria-selected="false"
+                        class="py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold uppercase tracking-wider transition-all text-[#3E2018]/70 hover:text-[#7F2417]">
+                        Sign Up
+                    </button>
+                </div>
+
+                <!-- STEP INDICATOR (Visible during Sign Up / Forgot Password) -->
+                <div id="step-indicator" class="hidden mb-5">
+                    <div class="flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wider">
+                        <span id="step-dot-1" class="flex items-center gap-1.5 text-[#B33012]">
+                            <span class="w-5 h-5 rounded-full bg-[#B33012] text-white flex items-center justify-center text-[10px]">1</span>
+                            Contact
+                        </span>
+                        <span class="flex-1 h-0.5 mx-2 bg-stone-200 rounded"></span>
+                        <span id="step-dot-2" class="flex items-center gap-1.5 text-stone-400">
+                            <span class="w-5 h-5 rounded-full bg-stone-200 text-stone-500 flex items-center justify-center text-[10px]">2</span>
+                            Verify OTP
+                        </span>
+                        <span class="flex-1 h-0.5 mx-2 bg-stone-200 rounded"></span>
+                        <span id="step-dot-3" class="flex items-center gap-1.5 text-stone-400">
+                            <span class="w-5 h-5 rounded-full bg-stone-200 text-stone-500 flex items-center justify-center text-[10px]">3</span>
+                            Password
+                        </span>
+                    </div>
+                </div>
+
+                <!-- ALERTS -->
+                <div id="auth-error" role="alert" class="hidden mb-4 px-4 py-3 rounded-xl bg-red-50 border border-[#B33012]/30 text-[#7F2417] text-xs sm:text-sm font-semibold"></div>
+                <div id="auth-success" role="status" class="hidden mb-4 px-4 py-3 rounded-xl bg-amber-50 border border-[#F5A623]/70 text-[#3E2018] text-xs sm:text-sm font-semibold"></div>
+                <div id="demo-otp-banner" class="hidden mb-4 px-4 py-3 rounded-xl bg-[#F4EFEA] border-2 border-dashed border-[#F5A623] text-[#3E2018] text-xs font-semibold flex items-center justify-between gap-2">
+                    <div>
+                        <span class="uppercase tracking-wider font-extrabold text-[#B33012] block text-[10px]">Static Demo OTP (no SMS/email server)</span>
+                        <span>Your verification code is <strong id="demo-otp-value" class="font-mono text-base text-[#7F2417] tracking-widest ml-1"></strong></span>
+                    </div>
+                    <button type="button" id="autofill-otp-btn" class="px-3 py-1.5 rounded-full bg-[#F5A623] hover:bg-[#E09419] text-[#3E2018] text-[10px] font-extrabold uppercase tracking-wider shrink-0">
+                        Auto-Fill
+                    </button>
+                </div>
+
+                <!-- ALREADY LOGGED IN PANEL -->
+                <div id="signed-in-panel" class="hidden space-y-4">
+                    <div class="p-5 rounded-2xl bg-[#F4EFEA] border border-[#F5A623]/50">
+                        <p class="text-[11px] font-extrabold uppercase tracking-wider text-[#B33012] mb-1">Currently Signed In</p>
+                        <p id="signed-in-name" class="font-display text-2xl text-[#3E2018]"></p>
+                        <p id="signed-in-identifier" class="text-sm font-semibold text-stone-600 mt-0.5"></p>
+                    </div>
+                    <div class="flex flex-col sm:flex-row gap-3">
+                        <a href="/" class="flex-1 text-center py-3.5 px-6 rounded-full bg-[#F5A623] hover:bg-[#E09419] text-[#3E2018] font-extrabold text-sm uppercase tracking-wider shadow-lg transition">
+                            Order Now
+                        </a>
+                        <button type="button" id="logout-btn" class="flex-1 py-3.5 px-6 rounded-full bg-stone-100 hover:bg-stone-200 text-[#7F2417] font-extrabold text-sm uppercase tracking-wider transition">
+                            Sign Out
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 1. DIRECT LOGIN FORM (EMAIL OR PHONE + PASSWORD, NO OTP) -->
+                <form id="login-form" class="space-y-4" novalidate>
+                    <div>
+                        <label for="login-identifier" class="block text-xs font-extrabold uppercase tracking-wider text-[#3E2018] mb-1.5">
+                            Email or Phone Number
+                        </label>
+                        <div class="flex gap-2">
+                            <select id="login-country-code" aria-label="Country code"
+                                class="hidden px-3 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-bold text-[#3E2018] outline-none focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40">
+                                <option value="+91">+91</option>
+                                <option value="+1">+1</option>
+                                <option value="+44">+44</option>
+                            </select>
+                            <input id="login-identifier" type="text" autocomplete="username" placeholder="you@example.com or 9799450432" required
+                                class="flex-1 px-4 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-medium text-[#3E2018] placeholder-stone-400 outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="login-password" class="block text-xs font-extrabold uppercase tracking-wider text-[#3E2018] mb-1.5">
+                            Password
+                        </label>
+                        <div class="relative">
+                            <input id="login-password" type="password" autocomplete="current-password" placeholder="Enter your password" required
+                                class="w-full pl-4 pr-16 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-medium text-[#3E2018] placeholder-stone-400 outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
+                            <button type="button" data-toggle-password="login-password"
+                                class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[#7F2417] hover:text-[#B33012] px-1.5 py-1">
+                                Show
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between text-xs pt-1">
+                        <span class="text-stone-500 font-medium">No OTP needed for registered accounts</span>
+                        <button type="button" id="forgot-password-btn" class="font-bold text-[#B33012] hover:text-[#7F2417] hover:underline">
+                            Forgot password?
+                        </button>
+                    </div>
+
+                    <button type="submit" class="w-full py-3.5 px-6 rounded-full bg-[#F5A623] hover:bg-[#E09419] text-[#3E2018] font-extrabold text-sm uppercase tracking-wider shadow-lg hover:shadow-xl transition transform hover:-translate-y-0.5">
+                        Log In
+                    </button>
+
+                    <p class="text-center text-xs text-stone-500 font-medium pt-1">
+                        New to Coffee Go?
+                        <button type="button" id="goto-signup-btn" class="font-extrabold text-[#B33012] hover:underline ml-1">
+                            Create an account
+                        </button>
+                    </p>
+                </form>
+
+                <!-- 2. SIGN UP / RESET STEP 1: ENTER EMAIL OR PHONE -->
+                <form id="contact-form" class="hidden space-y-4" novalidate>
+                    <!-- Email vs Phone selector -->
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" id="channel-email-btn"
+                            class="py-2.5 px-3 rounded-xl border-2 border-[#B33012] bg-[#B33012]/5 text-[#7F2417] text-xs font-extrabold uppercase tracking-wider transition">
+                            Email
+                        </button>
+                        <button type="button" id="channel-phone-btn"
+                            class="py-2.5 px-3 rounded-xl border-2 border-stone-200 bg-white text-stone-600 text-xs font-extrabold uppercase tracking-wider transition">
+                            Phone Number
+                        </button>
+                    </div>
+
+                    <div id="signup-name-wrapper">
+                        <label for="signup-name" class="block text-xs font-extrabold uppercase tracking-wider text-[#3E2018] mb-1.5">
+                            Full Name <span class="text-stone-400 font-semibold normal-case">(optional)</span>
+                        </label>
+                        <input id="signup-name" type="text" autocomplete="name" placeholder="Rahul Sharma"
+                            class="w-full px-4 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-medium text-[#3E2018] placeholder-stone-400 outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
+                    </div>
+
+                    <div id="channel-email-field">
+                        <label for="signup-email" class="block text-xs font-extrabold uppercase tracking-wider text-[#3E2018] mb-1.5">
+                            Email Address
+                        </label>
+                        <input id="signup-email" type="email" autocomplete="email" placeholder="you@example.com"
+                            class="w-full px-4 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-medium text-[#3E2018] placeholder-stone-400 outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
+                    </div>
+
+                    <div id="channel-phone-field" class="hidden">
+                        <label for="signup-phone" class="block text-xs font-extrabold uppercase tracking-wider text-[#3E2018] mb-1.5">
+                            Mobile Number
+                        </label>
+                        <div class="flex gap-2">
+                            <select id="signup-country-code" aria-label="Country code"
+                                class="px-3 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-bold text-[#3E2018] outline-none focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40">
+                                <option value="+91">+91</option>
+                                <option value="+1">+1</option>
+                                <option value="+44">+44</option>
+                            </select>
+                            <input id="signup-phone" type="tel" inputmode="numeric" maxlength="10" placeholder="9799450432"
+                                class="flex-1 px-4 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-semibold tracking-wider text-[#3E2018] placeholder-stone-400 outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
+                        </div>
+                    </div>
+
+                    <button type="submit" id="send-otp-btn" class="w-full py-3.5 px-6 rounded-full bg-[#F5A623] hover:bg-[#E09419] text-[#3E2018] font-extrabold text-sm uppercase tracking-wider shadow-lg hover:shadow-xl transition transform hover:-translate-y-0.5">
+                        Send Verification OTP
+                    </button>
+
+                    <p class="text-center text-xs text-stone-500 font-medium pt-1">
+                        Already have an account?
+                        <button type="button" id="goto-login-btn" class="font-extrabold text-[#B33012] hover:underline ml-1">
+                            Log in with password
+                        </button>
+                    </p>
+                </form>
+
+                <!-- 3. STEP 2: VERIFY 6-DIGIT OTP -->
+                <form id="otp-form" class="hidden space-y-5" novalidate>
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <label class="text-xs font-extrabold uppercase tracking-wider text-[#3E2018]">
+                                Enter 6-Digit OTP
+                            </label>
+                            <button type="button" id="change-contact-btn" class="text-xs font-bold text-[#B33012] hover:text-[#7F2417] hover:underline">
+                                Change
+                            </button>
+                        </div>
+
+                        <div id="otp-inputs" class="flex items-center justify-between gap-2">
+                            <input type="text" inputmode="numeric" maxlength="1" autocomplete="one-time-code" aria-label="OTP digit 1" class="otp-box w-11 sm:w-12 h-12 sm:h-14 text-center text-lg sm:text-xl font-extrabold rounded-xl bg-[#F4EFEA]/80 border-2 border-stone-300 text-[#7F2417] outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
+                            <input type="text" inputmode="numeric" maxlength="1" aria-label="OTP digit 2" class="otp-box w-11 sm:w-12 h-12 sm:h-14 text-center text-lg sm:text-xl font-extrabold rounded-xl bg-[#F4EFEA]/80 border-2 border-stone-300 text-[#7F2417] outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
+                            <input type="text" inputmode="numeric" maxlength="1" aria-label="OTP digit 3" class="otp-box w-11 sm:w-12 h-12 sm:h-14 text-center text-lg sm:text-xl font-extrabold rounded-xl bg-[#F4EFEA]/80 border-2 border-stone-300 text-[#7F2417] outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
+                            <input type="text" inputmode="numeric" maxlength="1" aria-label="OTP digit 4" class="otp-box w-11 sm:w-12 h-12 sm:h-14 text-center text-lg sm:text-xl font-extrabold rounded-xl bg-[#F4EFEA]/80 border-2 border-stone-300 text-[#7F2417] outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
+                            <input type="text" inputmode="numeric" maxlength="1" aria-label="OTP digit 5" class="otp-box w-11 sm:w-12 h-12 sm:h-14 text-center text-lg sm:text-xl font-extrabold rounded-xl bg-[#F4EFEA]/80 border-2 border-stone-300 text-[#7F2417] outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
+                            <input type="text" inputmode="numeric" maxlength="1" aria-label="OTP digit 6" class="otp-box w-11 sm:w-12 h-12 sm:h-14 text-center text-lg sm:text-xl font-extrabold rounded-xl bg-[#F4EFEA]/80 border-2 border-stone-300 text-[#7F2417] outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
+                        </div>
+
+                        <div class="mt-3 flex items-center justify-between text-xs font-medium text-stone-500">
+                            <span>Sent to <strong id="otp-sent-to" class="text-[#3E2018]"></strong></span>
+                            <button type="button" id="resend-otp-btn" disabled class="font-extrabold text-[#B33012] disabled:text-stone-400 hover:underline">
+                                Resend in 30s
+                            </button>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="w-full py-3.5 px-6 rounded-full bg-[#B33012] hover:bg-[#7F2417] text-white font-extrabold text-sm uppercase tracking-wider shadow-lg hover:shadow-xl transition transform hover:-translate-y-0.5">
+                        Verify OTP &amp; Continue
+                    </button>
+                </form>
+
+                <!-- 4. STEP 3: SET PASSWORD -->
+                <form id="set-password-form" class="hidden space-y-4" novalidate>
+                    <div class="px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-2">
+                        <span class="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px]">✓</span>
+                        <span>Verified: <strong id="verified-contact-label"></strong></span>
+                    </div>
+
+                    <div>
+                        <label for="new-password" class="block text-xs font-extrabold uppercase tracking-wider text-[#3E2018] mb-1.5">
+                            Create Password
+                        </label>
+                        <div class="relative">
+                            <input id="new-password" type="password" autocomplete="new-password" placeholder="At least 6 characters" required
+                                class="w-full pl-4 pr-16 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-medium text-[#3E2018] placeholder-stone-400 outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
+                            <button type="button" data-toggle-password="new-password"
+                                class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[#7F2417] hover:text-[#B33012] px-1.5 py-1">
+                                Show
+                            </button>
+                        </div>
+                        <!-- Strength Bar -->
+                        <div class="mt-2 flex items-center gap-2">
+                            <div class="flex-1 h-1.5 rounded-full bg-stone-200 overflow-hidden">
+                                <div id="strength-bar" class="h-full w-0 bg-stone-200 transition-all duration-300"></div>
+                            </div>
+                            <span id="strength-label" class="text-[11px] font-bold text-stone-500 min-w-[44px] text-right"></span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="confirm-password" class="block text-xs font-extrabold uppercase tracking-wider text-[#3E2018] mb-1.5">
+                            Confirm Password
+                        </label>
+                        <div class="relative">
+                            <input id="confirm-password" type="password" autocomplete="new-password" placeholder="Re-enter your password" required
+                                class="w-full pl-4 pr-16 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-medium text-[#3E2018] placeholder-stone-400 outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
+                            <button type="button" data-toggle-password="confirm-password"
+                                class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[#7F2417] hover:text-[#B33012] px-1.5 py-1">
+                                Show
+                            </button>
+                        </div>
+                    </div>
+
+                    <button type="submit" id="save-password-btn" class="w-full py-3.5 px-6 rounded-full bg-[#F5A623] hover:bg-[#E09419] text-[#3E2018] font-extrabold text-sm uppercase tracking-wider shadow-lg hover:shadow-xl transition transform hover:-translate-y-0.5">
+                        Set Password &amp; Create Account
+                    </button>
+                </form>
+
+                <p class="mt-7 pt-5 border-t border-stone-100 text-center text-[11px] text-stone-400 font-medium">
+                    Demo client-side auth stores accounts in your browser with salted SHA-256 password hashing. For production, connect OTP delivery &amp; auth to a secure backend.
+                </p>
+            </div>
+        </div>
+    </main>
+
+    <script src="/js/auth.js?v=1"></script>
+    <script>
+        (function () {
+            const auth = window.CoffeeGoAuth;
+            const els = {
+                heading: document.getElementById('auth-heading'),
+                subheading: document.getElementById('auth-subheading'),
+                tabs: document.getElementById('auth-tabs'),
+                tabLogin: document.getElementById('tab-login'),
+                tabSignup: document.getElementById('tab-signup'),
+                stepIndicator: document.getElementById('step-indicator'),
+                stepDots: [
+                    document.getElementById('step-dot-1'),
+                    document.getElementById('step-dot-2'),
+                    document.getElementById('step-dot-3')
+                ],
+                error: document.getElementById('auth-error'),
+                success: document.getElementById('auth-success'),
+                demoBanner: document.getElementById('demo-otp-banner'),
+                demoOtpValue: document.getElementById('demo-otp-value'),
+                autofillOtpBtn: document.getElementById('autofill-otp-btn'),
+                signedInPanel: document.getElementById('signed-in-panel'),
+                signedInName: document.getElementById('signed-in-name'),
+                signedInIdentifier: document.getElementById('signed-in-identifier'),
+                logoutBtn: document.getElementById('logout-btn'),
+                loginForm: document.getElementById('login-form'),
+                loginIdentifier: document.getElementById('login-identifier'),
+                loginCountryCode: document.getElementById('login-country-code'),
+                loginPassword: document.getElementById('login-password'),
+                contactForm: document.getElementById('contact-form'),
+                signupNameWrapper: document.getElementById('signup-name-wrapper'),
+                signupName: document.getElementById('signup-name'),
+                channelEmailBtn: document.getElementById('channel-email-btn'),
+                channelPhoneBtn: document.getElementById('channel-phone-btn'),
+                channelEmailField: document.getElementById('channel-email-field'),
+                channelPhoneField: document.getElementById('channel-phone-field'),
+                signupEmail: document.getElementById('signup-email'),
+                signupPhone: document.getElementById('signup-phone'),
+                signupCountryCode: document.getElementById('signup-country-code'),
+                sendOtpBtn: document.getElementById('send-otp-btn'),
+                otpForm: document.getElementById('otp-form'),
+                otpBoxes: Array.from(document.querySelectorAll('.otp-box')),
+                otpSentTo: document.getElementById('otp-sent-to'),
+                resendOtpBtn: document.getElementById('resend-otp-btn'),
+                changeContactBtn: document.getElementById('change-contact-btn'),
+                setPasswordForm: document.getElementById('set-password-form'),
+                verifiedLabel: document.getElementById('verified-contact-label'),
+                newPassword: document.getElementById('new-password'),
+                confirmPassword: document.getElementById('confirm-password'),
+                strengthBar: document.getElementById('strength-bar'),
+                strengthLabel: document.getElementById('strength-label'),
+                savePasswordBtn: document.getElementById('save-password-btn')
+            };
+
+            let mode = 'login'; // 'login' | 'signup' | 'reset'
+            let step = 1; // 1: contact, 2: otp, 3: set-password
+            let channel = 'email'; // 'email' | 'phone'
+            let currentContact = null;
+            let currentOtpPreview = '';
+            let resendInterval = null;
+            let resendSeconds = 0;
+
+            function clearAlerts() {
+                els.error.classList.add('hidden');
+                els.error.innerHTML = '';
+                els.success.classList.add('hidden');
+                els.success.textContent = '';
+            }
+
+            function showError(msg, actionHtml = '') {
+                els.success.classList.add('hidden');
+                els.error.innerHTML = `<span>${msg}</span>${actionHtml}`;
+                els.error.classList.remove('hidden');
+            }
+
+            function showSuccess(msg) {
+                els.error.classList.add('hidden');
+                els.success.textContent = msg;
+                els.success.classList.remove('hidden');
+            }
+
+            function updateStepDots(activeStep) {
+                els.stepDots.forEach((dot, idx) => {
+                    const num = idx + 1;
+                    const circle = dot.querySelector('span');
+                    if (num < activeStep) {
+                        dot.className = 'flex items-center gap-1.5 text-emerald-700';
+                        circle.className = 'w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px]';
+                        circle.textContent = '✓';
+                    } else if (num === activeStep) {
+                        dot.className = 'flex items-center gap-1.5 text-[#B33012]';
+                        circle.className = 'w-5 h-5 rounded-full bg-[#B33012] text-white flex items-center justify-center text-[10px]';
+                        circle.textContent = String(num);
+                    } else {
+                        dot.className = 'flex items-center gap-1.5 text-stone-400';
+                        circle.className = 'w-5 h-5 rounded-full bg-stone-200 text-stone-500 flex items-center justify-center text-[10px]';
+                        circle.textContent = String(num);
+                    }
+                });
+            }
+
+            function setChannel(nextChannel) {
+                channel = nextChannel;
+                clearAlerts();
+                if (channel === 'email') {
+                    els.channelEmailBtn.className = 'py-2.5 px-3 rounded-xl border-2 border-[#B33012] bg-[#B33012]/5 text-[#7F2417] text-xs font-extrabold uppercase tracking-wider transition';
+                    els.channelPhoneBtn.className = 'py-2.5 px-3 rounded-xl border-2 border-stone-200 bg-white text-stone-600 text-xs font-extrabold uppercase tracking-wider transition';
+                    els.channelEmailField.classList.remove('hidden');
+                    els.channelPhoneField.classList.add('hidden');
+                } else {
+                    els.channelPhoneBtn.className = 'py-2.5 px-3 rounded-xl border-2 border-[#B33012] bg-[#B33012]/5 text-[#7F2417] text-xs font-extrabold uppercase tracking-wider transition';
+                    els.channelEmailBtn.className = 'py-2.5 px-3 rounded-xl border-2 border-stone-200 bg-white text-stone-600 text-xs font-extrabold uppercase tracking-wider transition';
+                    els.channelPhoneField.classList.remove('hidden');
+                    els.channelEmailField.classList.add('hidden');
+                }
+            }
+
+            function startResendTimer() {
+                clearInterval(resendInterval);
+                resendSeconds = 30;
+                els.resendOtpBtn.disabled = true;
+                els.resendOtpBtn.textContent = `Resend in ${resendSeconds}s`;
+                resendInterval = setInterval(() => {
+                    resendSeconds -= 1;
+                    if (resendSeconds <= 0) {
+                        clearInterval(resendInterval);
+                        els.resendOtpBtn.disabled = false;
+                        els.resendOtpBtn.textContent = 'Resend OTP';
+                    } else {
+                        els.resendOtpBtn.textContent = `Resend in ${resendSeconds}s`;
+                    }
+                }, 1000);
+            }
+
+            function hideAllPanels() {
+                els.signedInPanel.classList.add('hidden');
+                els.loginForm.classList.add('hidden');
+                els.contactForm.classList.add('hidden');
+                els.otpForm.classList.add('hidden');
+                els.setPasswordForm.classList.add('hidden');
+                els.demoBanner.classList.add('hidden');
+            }
+
+            function render() {
+                const session = auth.getSession();
+                hideAllPanels();
+
+                if (session && mode !== 'force-guest') {
+                    els.tabs.classList.add('hidden');
+                    els.stepIndicator.classList.add('hidden');
+                    els.heading.textContent = 'Your Account';
+                    els.subheading.textContent = 'You are signed in and ready to order.';
+                    els.signedInName.textContent = session.fullName || 'Coffee Go Member';
+                    els.signedInIdentifier.textContent = session.identifier;
+                    els.signedInPanel.classList.remove('hidden');
+                    return;
+                }
+
+                els.tabs.classList.remove('hidden');
+                const activeTabCls = 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold uppercase tracking-wider transition-all bg-[#B33012] text-white shadow-md';
+                const inactiveTabCls = 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold uppercase tracking-wider transition-all text-[#3E2018]/70 hover:text-[#7F2417]';
+
+                if (mode === 'login') {
+                    els.tabLogin.className = activeTabCls;
+                    els.tabLogin.setAttribute('aria-selected', 'true');
+                    els.tabSignup.className = inactiveTabCls;
+                    els.tabSignup.setAttribute('aria-selected', 'false');
+                    els.stepIndicator.classList.add('hidden');
+                    els.heading.textContent = 'Welcome Back';
+                    els.subheading.textContent = 'Log in directly with your email or phone and password.';
+                    els.loginForm.classList.remove('hidden');
+                    return;
+                }
+
+                els.tabSignup.className = activeTabCls;
+                els.tabSignup.setAttribute('aria-selected', 'true');
+                els.tabLogin.className = inactiveTabCls;
+                els.tabLogin.setAttribute('aria-selected', 'false');
+                els.stepIndicator.classList.remove('hidden');
+                updateStepDots(step);
+
+                if (mode === 'reset') {
+                    els.heading.textContent = 'Reset Password';
+                    els.subheading.textContent = 'Verify your email or phone with an OTP, then choose a new password.';
+                    els.signupNameWrapper.classList.add('hidden');
+                    els.savePasswordBtn.textContent = 'Update Password & Log In';
+                } else {
+                    els.heading.textContent = 'Create Account';
+                    els.subheading.textContent = 'Verify once via OTP and set a password for future direct logins.';
+                    els.signupNameWrapper.classList.remove('hidden');
+                    els.savePasswordBtn.textContent = 'Set Password & Create Account';
+                }
+
+                if (step === 1) {
+                    els.contactForm.classList.remove('hidden');
+                } else if (step === 2) {
+                    els.otpForm.classList.remove('hidden');
+                    els.otpSentTo.textContent = currentContact ? currentContact.display : '';
+                    if (currentOtpPreview) {
+                        els.demoOtpValue.textContent = currentOtpPreview;
+                        els.demoBanner.classList.remove('hidden');
+                    }
+                } else if (step === 3) {
+                    els.setPasswordForm.classList.remove('hidden');
+                    els.verifiedLabel.textContent = currentContact ? currentContact.display : '';
+                }
+            }
+
+            // Password visibility toggles
+            document.querySelectorAll('[data-toggle-password]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const input = document.getElementById(btn.getAttribute('data-toggle-password'));
+                    if (!input) return;
+                    const showing = input.type === 'text';
+                    input.type = showing ? 'password' : 'text';
+                    btn.textContent = showing ? 'Show' : 'Hide';
+                });
+            });
+
+            // Show country code dropdown automatically when typing digits into login identifier
+            els.loginIdentifier.addEventListener('input', () => {
+                const v = els.loginIdentifier.value.trim();
+                const looksNumeric = /^\d+$/.test(v) && v.length > 0;
+                els.loginCountryCode.classList.toggle('hidden', !looksNumeric);
+            });
+
+            // Tabs & links
+            els.tabLogin.addEventListener('click', () => {
+                mode = 'login';
+                step = 1;
+                auth.clearPendingOtp();
+                clearAlerts();
+                render();
+            });
+            els.tabSignup.addEventListener('click', () => {
+                mode = 'signup';
+                step = 1;
+                auth.clearPendingOtp();
+                clearAlerts();
+                render();
+            });
+            document.getElementById('goto-signup-btn').addEventListener('click', () => {
+                mode = 'signup';
+                step = 1;
+                clearAlerts();
+                render();
+            });
+            document.getElementById('goto-login-btn').addEventListener('click', () => {
+                mode = 'login';
+                step = 1;
+                clearAlerts();
+                render();
+            });
+            document.getElementById('forgot-password-btn').addEventListener('click', () => {
+                mode = 'reset';
+                step = 1;
+                auth.clearPendingOtp();
+                clearAlerts();
+                const raw = els.loginIdentifier.value.trim();
+                if (raw.includes('@')) {
+                    setChannel('email');
+                    els.signupEmail.value = raw;
+                } else if (/^\d{10}$/.test(raw.replace(/\D/g, ''))) {
+                    setChannel('phone');
+                    els.signupPhone.value = raw.replace(/\D/g, '');
+                }
+                render();
+            });
+            els.channelEmailBtn.addEventListener('click', () => setChannel('email'));
+            els.channelPhoneBtn.addEventListener('click', () => setChannel('phone'));
+            els.changeContactBtn.addEventListener('click', () => {
+                step = 1;
+                auth.clearPendingOtp();
+                clearInterval(resendInterval);
+                clearAlerts();
+                render();
+            });
+            els.logoutBtn.addEventListener('click', () => {
+                auth.logout();
+                mode = 'login';
+                step = 1;
+                clearAlerts();
+                showSuccess('You have been signed out.');
+                render();
+            });
+
+            // OTP box navigation & paste
+            els.otpBoxes.forEach((box, idx) => {
+                box.addEventListener('input', () => {
+                    box.value = box.value.replace(/\D/g, '').slice(-1);
+                    if (box.value && idx < els.otpBoxes.length - 1) {
+                        els.otpBoxes[idx + 1].focus();
+                    }
+                });
+                box.addEventListener('keydown', (e) => {
+                    if (e.key === 'Backspace' && !box.value && idx > 0) {
+                        els.otpBoxes[idx - 1].focus();
+                    }
+                });
+                box.addEventListener('paste', (e) => {
+                    e.preventDefault();
+                    const digits = (e.clipboardData.getData('text') || '').replace(/\D/g, '').slice(0, 6);
+                    digits.split('').forEach((ch, i) => {
+                        if (els.otpBoxes[i]) els.otpBoxes[i].value = ch;
+                    });
+                    const target = els.otpBoxes[Math.min(digits.length, 5)];
+                    if (target) target.focus();
+                });
+            });
+
+            els.autofillOtpBtn.addEventListener('click', () => {
+                currentOtpPreview.split('').forEach((ch, i) => {
+                    if (els.otpBoxes[i]) els.otpBoxes[i].value = ch;
+                });
+                els.otpBoxes[5].focus();
+            });
+
+            // Password strength meter
+            els.newPassword.addEventListener('input', () => {
+                const { score, label, color } = auth.evaluatePasswordStrength(els.newPassword.value);
+                els.strengthBar.className = `h-full transition-all duration-300 ${color}`;
+                els.strengthBar.style.width = `${score * 25}%`;
+                els.strengthLabel.textContent = label;
+            });
+
+            // 1. DIRECT LOGIN SUBMIT (NO OTP)
+            els.loginForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                clearAlerts();
+
+                const contact = auth.normalizeIdentifier(els.loginIdentifier.value, els.loginCountryCode.value);
+                if (!contact) {
+                    showError('Enter a valid email address or 10-digit mobile number.');
+                    return;
+                }
+                const password = els.loginPassword.value;
+                if (!password) {
+                    showError('Please enter your password.');
+                    return;
+                }
+
+                const result = await auth.loginWithPassword(contact.key, password);
+                if (!result.ok) {
+                    if (result.code === 'USER_NOT_FOUND') {
+                        showError(
+                            `${result.error} `,
+                            `<button type="button" id="inline-signup-jump" class="underline font-extrabold text-[#B33012] ml-1">Sign up with OTP</button>`
+                        );
+                        document.getElementById('inline-signup-jump')?.addEventListener('click', () => {
+                            mode = 'signup';
+                            step = 1;
+                            if (contact.type === 'email') {
+                                setChannel('email');
+                                els.signupEmail.value = contact.key;
+                            } else {
+                                setChannel('phone');
+                                els.signupPhone.value = contact.phoneDigits;
+                                els.signupCountryCode.value = contact.countryCode;
+                            }
+                            clearAlerts();
+                            render();
+                        });
+                    } else {
+                        showError(result.error);
+                    }
+                    return;
+                }
+
+                showSuccess('Signed in directly! Redirecting to menu...');
+                setTimeout(() => { window.location.href = '/'; }, 600);
+            });
+
+            // 2. SEND OTP (SIGN UP OR RESET)
+            function issueOtp() {
+                const issued = auth.sendOtp({
+                    key: currentContact.key,
+                    type: currentContact.type,
+                    display: currentContact.display,
+                    purpose: mode === 'reset' ? 'reset' : 'signup',
+                    fullName: els.signupName.value.trim()
+                });
+                currentOtpPreview = issued.otp;
+                els.otpBoxes.forEach(b => { b.value = ''; });
+                startResendTimer();
+                step = 2;
+                render();
+                showSuccess(`Verification OTP sent to ${currentContact.display}.`);
+                setTimeout(() => els.otpBoxes[0].focus(), 60);
+            }
+
+            els.contactForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                clearAlerts();
+
+                const contact = channel === 'email'
+                    ? auth.normalizeEmail(els.signupEmail.value)
+                    : auth.normalizePhone(els.signupPhone.value, els.signupCountryCode.value);
+
+                if (!contact) {
+                    showError(channel === 'email'
+                        ? 'Please enter a valid email address.'
+                        : 'Please enter a valid 10-digit mobile number.');
+                    return;
+                }
+
+                const existing = auth.findUser(contact.key);
+                if (mode === 'signup' && existing) {
+                    showError(
+                        `Account already exists for ${contact.display}. `,
+                        `<button type="button" id="inline-login-jump" class="underline font-extrabold text-[#B33012] ml-1">Log in with password</button>`
+                    );
+                    document.getElementById('inline-login-jump')?.addEventListener('click', () => {
+                        mode = 'login';
+                        step = 1;
+                        els.loginIdentifier.value = contact.type === 'email' ? contact.key : contact.phoneDigits;
+                        els.loginCountryCode.classList.toggle('hidden', contact.type !== 'phone');
+                        if (contact.type === 'phone') els.loginCountryCode.value = contact.countryCode;
+                        clearAlerts();
+                        render();
+                        els.loginPassword.focus();
+                    });
+                    return;
+                }
+                if (mode === 'reset' && !existing) {
+                    showError('No account found with that email or phone number. Please sign up instead.');
+                    return;
+                }
+
+                currentContact = contact;
+                issueOtp();
+            });
+
+            els.resendOtpBtn.addEventListener('click', () => {
+                if (!currentContact) return;
+                clearAlerts();
+                issueOtp();
+            });
+
+            // 3. VERIFY OTP -> MOVE TO SET PASSWORD
+            els.otpForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                clearAlerts();
+                const code = els.otpBoxes.map(b => b.value).join('');
+                if (code.length !== 6) {
+                    showError('Please enter all 6 digits of your OTP.');
+                    return;
+                }
+
+                const res = auth.verifyOtp(currentContact.key, code);
+                if (!res.ok) {
+                    showError(res.error);
+                    return;
+                }
+
+                clearInterval(resendInterval);
+                currentOtpPreview = '';
+                els.newPassword.value = '';
+                els.confirmPassword.value = '';
+                els.strengthBar.style.width = '0%';
+                els.strengthLabel.textContent = '';
+                step = 3;
+                render();
+                showSuccess('OTP verified! Now set your password for direct logins.');
+                setTimeout(() => els.newPassword.focus(), 60);
+            });
+
+            // 4. SET PASSWORD -> CREATE ACCOUNT / UPDATE PASSWORD
+            els.setPasswordForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                clearAlerts();
+
+                const password = els.newPassword.value;
+                const confirm = els.confirmPassword.value;
+                if (password.length < 6) {
+                    showError('Password must be at least 6 characters long.');
+                    return;
+                }
+                if (password !== confirm) {
+                    showError('Passwords do not match. Please re-enter them.');
+                    return;
+                }
+
+                const result = mode === 'reset'
+                    ? await auth.completePasswordReset({ key: currentContact.key, password })
+                    : await auth.completeRegistration({
+                        key: currentContact.key,
+                        fullName: els.signupName.value.trim(),
+                        password,
+                        phoneDigits: currentContact.phoneDigits
+                    });
+
+                if (!result.ok) {
+                    showError(result.error);
+                    return;
+                }
+
+                showSuccess(
+                    mode === 'reset'
+                        ? 'Password updated! Next time log in directly with your password.'
+                        : 'Account created! Next time log in directly with your password.'
+                );
+                setTimeout(() => { window.location.href = '/'; }, 800);
+            });
+
+            // Support ?mode=signup query param
+            if (new URLSearchParams(window.location.search).get('mode') === 'signup') {
+                mode = 'signup';
+            }
+
+            render();
+        })();
+    </script>
+</body>
+</html>
