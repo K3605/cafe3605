@@ -1,312 +1,396 @@
-// Coffee Go - Client-Side Auth Store (Email / Phone + OTP -> Set Password, Direct Password Login)
-(function (global) {
-    const USERS_KEY = 'coffeego_users_v1';
-    const SESSION_KEY = 'coffeego_session_v1';
-    const OTP_KEY = 'coffeego_pending_otp_v1';
-    const OTP_TTL_MS = 5 * 60 * 1000;
-    const MAX_OTP_ATTEMPTS = 5;
+// Coffee Go - Firebase Authentication Module (Email + Phone OTP -> Set Password, Direct Password Login)
+import {
+    EmailAuthProvider,
+    RecaptchaVerifier,
+    createUserWithEmailAndPassword,
+    linkWithCredential,
+    onAuthStateChanged,
+    sendEmailVerification,
+    sendPasswordResetEmail,
+    signInWithEmailAndPassword,
+    signInWithPhoneNumber,
+    signOut,
+    updatePassword,
+    updateProfile
+} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
+import { auth, isSyntheticPhoneEmail, phoneToSyntheticEmail } from './firebase-config.js';
 
-    function readJson(storage, key, fallback) {
-        try {
-            const raw = storage.getItem(key);
-            return raw ? JSON.parse(raw) : fallback;
-        } catch {
-            return fallback;
-        }
+const SESSION_KEY = 'coffeego_session_v1';
+
+let recaptchaVerifier = null;
+let recaptchaContainerId = null;
+let confirmationResult = null;
+let authReadyResolved = false;
+let resolveAuthReady = null;
+const authReadyPromise = new Promise((resolve) => {
+    resolveAuthReady = resolve;
+});
+
+function readSessionCache() {
+    try {
+        const raw = localStorage.getItem(SESSION_KEY);
+        return raw ? JSON.parse(raw) : null;
+    } catch {
+        return null;
     }
+}
 
-    function writeJson(storage, key, value) {
-        try {
-            storage.setItem(key, JSON.stringify(value));
-        } catch {
-            // Ignore quota / privacy-mode errors
-        }
-    }
-
-    function randomHex(byteLength = 16) {
-        const bytes = new Uint8Array(byteLength);
-        if (global.crypto && typeof global.crypto.getRandomValues === 'function') {
-            global.crypto.getRandomValues(bytes);
+function writeSessionCache(session) {
+    try {
+        if (session) {
+            localStorage.setItem(SESSION_KEY, JSON.stringify(session));
         } else {
-            for (let i = 0; i < byteLength; i++) {
-                bytes[i] = Math.floor(Math.random() * 256);
+            localStorage.removeItem(SESSION_KEY);
+        }
+    } catch {
+        // Ignore storage errors
+    }
+}
+
+function userToSession(user) {
+    if (!user) return null;
+    const rawEmail = user.email || '';
+    const realEmail = isSyntheticPhoneEmail(rawEmail) ? '' : rawEmail;
+    const phone = user.phoneNumber || '';
+    const phoneDigits = phone ? phone.replace(/\D/g, '').slice(-10) : '';
+    const hasPasswordProvider = Array.isArray(user.providerData) &&
+        user.providerData.some((p) => p && p.providerId === 'password');
+
+    return {
+        uid: user.uid,
+        userId: user.uid,
+        fullName: user.displayName || '',
+        email: realEmail,
+        emailVerified: Boolean(user.emailVerified),
+        phone,
+        phoneDigits,
+        hasPasswordProvider,
+        identifier: realEmail || phone || 'Coffee Go Member',
+        loggedInAt: new Date().toISOString()
+    };
+}
+
+function emitAuthChanged(session) {
+    window.dispatchEvent(new CustomEvent('coffeego:auth-changed', { detail: { session } }));
+}
+
+// Keep cached display session & UI synchronized with Firebase Auth state
+onAuthStateChanged(auth, (user) => {
+    const session = userToSession(user);
+    writeSessionCache(session);
+    if (!authReadyResolved) {
+        authReadyResolved = true;
+        resolveAuthReady(session);
+    }
+    emitAuthChanged(session);
+});
+
+function waitForAuthReady() {
+    return authReadyPromise;
+}
+
+function getSession() {
+    if (auth.currentUser) {
+        return userToSession(auth.currentUser);
+    }
+    return readSessionCache();
+}
+
+function normalizeEmail(raw) {
+    const value = String(raw || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+        return null;
+    }
+    return { type: 'email', key: value, display: value, phoneDigits: '', countryCode: '' };
+}
+
+function normalizePhone(raw, countryCode = '+91') {
+    const digits = String(raw || '').replace(/\D/g, '');
+    if (digits.length !== 10) {
+        return null;
+    }
+    const cc = String(countryCode || '+91').trim();
+    return {
+        type: 'phone',
+        key: `${cc}${digits}`,
+        display: `${cc} ${digits}`,
+        phoneDigits: digits,
+        countryCode: cc
+    };
+}
+
+function normalizeIdentifier(raw, countryCode = '+91') {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) return null;
+    if (trimmed.includes('@')) {
+        return normalizeEmail(trimmed);
+    }
+    return normalizePhone(trimmed, countryCode);
+}
+
+function evaluatePasswordStrength(password) {
+    const value = String(password || '');
+    let score = 0;
+    if (value.length >= 8) score += 1;
+    if (/[A-Z]/.test(value) && /[a-z]/.test(value)) score += 1;
+    if (/\d/.test(value)) score += 1;
+    if (/[^A-Za-z0-9]/.test(value)) score += 1;
+
+    if (value.length === 0) return { score: 0, label: '', color: 'bg-stone-200' };
+    if (score <= 1) return { score: 1, label: 'Weak', color: 'bg-[#B33012]' };
+    if (score === 2) return { score: 2, label: 'Fair', color: 'bg-orange-500' };
+    if (score === 3) return { score: 3, label: 'Good', color: 'bg-[#F5A623]' };
+    return { score: 4, label: 'Strong', color: 'bg-emerald-600' };
+}
+
+function formatFirebaseError(err) {
+    const code = err?.code || '';
+    switch (code) {
+        case 'auth/invalid-credential':
+        case 'auth/wrong-password':
+            return 'Incorrect email/phone or password. Please try again.';
+        case 'auth/user-not-found':
+            return 'No account found with that email or phone number. Please sign up first.';
+        case 'auth/email-already-in-use':
+            return 'An account already exists for this email. Please log in directly with your password.';
+        case 'auth/invalid-email':
+            return 'Please enter a valid email address.';
+        case 'auth/weak-password':
+            return 'Password is too weak. Please choose at least 6 characters.';
+        case 'auth/invalid-phone-number':
+            return 'Please enter a valid phone number including country code.';
+        case 'auth/invalid-verification-code':
+            return 'Incorrect 6-digit OTP code. Please check the SMS and try again.';
+        case 'auth/code-expired':
+            return 'OTP code has expired. Please tap "Resend OTP" to get a new code.';
+        case 'auth/missing-verification-code':
+            return 'Please enter the 6-digit OTP sent to your phone.';
+        case 'auth/too-many-requests':
+            return 'Too many attempts. Please wait a few minutes before trying again.';
+        case 'auth/operation-not-allowed':
+            return 'This sign-in method is not enabled yet in Firebase Console (Authentication → Sign-in method).';
+        case 'auth/unauthorized-domain':
+            return 'This domain is not authorized yet in Firebase Console (Authentication → Settings → Authorized domains).';
+        case 'auth/billing-not-enabled':
+            return 'Real SMS OTP requires the Blaze plan (or test phone numbers configured in Firebase Console).';
+        case 'auth/quota-exceeded':
+            return 'SMS quota exceeded for this Firebase project. Please try again later.';
+        case 'auth/network-request-failed':
+            return 'Network error communicating with Firebase. Please check your internet connection.';
+        case 'auth/captcha-check-failed':
+            return 'reCAPTCHA verification failed. Please refresh and try again.';
+        case 'auth/credential-already-in-use':
+            return 'A password is already linked to this phone number. Use "Log In" or "Forgot password?".';
+        case 'auth/requires-recent-login':
+            return 'Please verify your phone OTP again before updating your password.';
+        default:
+            return err?.message || 'Authentication failed. Please try again.';
+    }
+}
+
+function clearRecaptcha() {
+    if (recaptchaVerifier) {
+        try {
+            recaptchaVerifier.clear();
+        } catch {
+            // Ignore cleanup errors
+        }
+        recaptchaVerifier = null;
+    }
+    const container = recaptchaContainerId ? document.getElementById(recaptchaContainerId) : null;
+    if (container) {
+        container.innerHTML = '';
+    }
+}
+
+function getOrCreateRecaptcha(containerId = 'recaptcha-container') {
+    if (recaptchaVerifier && recaptchaContainerId === containerId) {
+        return recaptchaVerifier;
+    }
+    clearRecaptcha();
+    recaptchaContainerId = containerId;
+    recaptchaVerifier = new RecaptchaVerifier(auth, containerId, {
+        size: 'invisible',
+        callback: () => {
+            // reCAPTCHA solved; signInWithPhoneNumber will proceed
+        },
+        'expired-callback': () => {
+            clearRecaptcha();
+        }
+    });
+    return recaptchaVerifier;
+}
+
+// 1. DIRECT LOGIN WITH EMAIL OR PHONE + PASSWORD (NO OTP)
+async function loginWithPassword(contact, password) {
+    try {
+        const loginEmail = contact.type === 'phone'
+            ? phoneToSyntheticEmail(contact.key)
+            : contact.key;
+        const cred = await signInWithEmailAndPassword(auth, loginEmail, password);
+        const session = userToSession(cred.user);
+        writeSessionCache(session);
+        emitAuthChanged(session);
+        return { ok: true, user: cred.user, session };
+    } catch (err) {
+        return {
+            ok: false,
+            code: err?.code || 'AUTH_ERROR',
+            error: formatFirebaseError(err)
+        };
+    }
+}
+
+// 2. EMAIL SIGN UP (CREATES FIREBASE ACCOUNT + SENDS VERIFICATION LINK)
+async function registerWithEmail({ email, password, fullName = '' }) {
+    try {
+        const cred = await createUserWithEmailAndPassword(auth, email, password);
+        if (fullName.trim()) {
+            await updateProfile(cred.user, { displayName: fullName.trim() });
+        }
+        try {
+            await sendEmailVerification(cred.user);
+        } catch {
+            // Non-fatal if verification email hits rate limits
+        }
+        const session = userToSession(cred.user);
+        writeSessionCache(session);
+        emitAuthChanged(session);
+        return { ok: true, user: cred.user, session, verificationSent: true };
+    } catch (err) {
+        return {
+            ok: false,
+            code: err?.code || 'AUTH_ERROR',
+            error: formatFirebaseError(err)
+        };
+    }
+}
+
+async function resendVerificationEmail() {
+    if (!auth.currentUser) {
+        return { ok: false, error: 'Please sign in first.' };
+    }
+    try {
+        await sendEmailVerification(auth.currentUser);
+        return { ok: true };
+    } catch (err) {
+        return { ok: false, error: formatFirebaseError(err) };
+    }
+}
+
+// 3. EMAIL PASSWORD RESET (SENDS FIREBASE RESET LINK)
+async function sendEmailPasswordReset(email) {
+    try {
+        await sendPasswordResetEmail(auth, email);
+        return { ok: true };
+    } catch (err) {
+        return { ok: false, code: err?.code || '', error: formatFirebaseError(err) };
+    }
+}
+
+// 4. PHONE OTP SIGN-UP / RESET (REAL FIREBASE SMS OTP)
+async function sendPhoneOtp(contact, containerId = 'recaptcha-container') {
+    try {
+        const verifier = getOrCreateRecaptcha(containerId);
+        confirmationResult = await signInWithPhoneNumber(auth, contact.key, verifier);
+        return { ok: true };
+    } catch (err) {
+        clearRecaptcha();
+        return { ok: false, code: err?.code || '', error: formatFirebaseError(err) };
+    }
+}
+
+async function verifyPhoneOtp(code) {
+    if (!confirmationResult) {
+        return { ok: false, error: 'Please request a new OTP code first.' };
+    }
+    try {
+        const result = await confirmationResult.confirm(String(code || '').trim());
+        const session = userToSession(result.user);
+        writeSessionCache(session);
+        emitAuthChanged(session);
+        return { ok: true, user: result.user, session };
+    } catch (err) {
+        return { ok: false, code: err?.code || '', error: formatFirebaseError(err) };
+    }
+}
+
+// 5. SET OR UPDATE PASSWORD ON OTP-VERIFIED PHONE USER
+// Links synthetic email/password credential so future logins use phone + password (bypassing OTP)
+async function setPasswordForPhoneUser({ contact, password, fullName = '', isReset = false }) {
+    const user = auth.currentUser;
+    if (!user) {
+        return { ok: false, error: 'Please verify your phone OTP before setting a password.' };
+    }
+    if (String(password || '').length < 6) {
+        return { ok: false, error: 'Password must be at least 6 characters.' };
+    }
+
+    try {
+        if (fullName.trim() && !user.displayName) {
+            await updateProfile(user, { displayName: fullName.trim() });
+        }
+
+        const hasPassword = Array.isArray(user.providerData) &&
+            user.providerData.some((p) => p && p.providerId === 'password');
+
+        if (hasPassword || isReset) {
+            if (hasPassword) {
+                await updatePassword(user, password);
+            } else {
+                const credential = EmailAuthProvider.credential(phoneToSyntheticEmail(contact.key), password);
+                await linkWithCredential(user, credential);
+            }
+        } else {
+            const credential = EmailAuthProvider.credential(phoneToSyntheticEmail(contact.key), password);
+            try {
+                await linkWithCredential(user, credential);
+            } catch (linkErr) {
+                if (linkErr?.code === 'auth/provider-already-linked' || linkErr?.code === 'auth/credential-already-in-use') {
+                    await updatePassword(user, password);
+                } else {
+                    throw linkErr;
+                }
             }
         }
-        return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-    }
 
-    async function hashPassword(password, salt) {
-        const input = `${salt}:${password}`;
-        if (global.crypto && global.crypto.subtle && typeof TextEncoder !== 'undefined') {
-            const data = new TextEncoder().encode(input);
-            const digest = await global.crypto.subtle.digest('SHA-256', data);
-            return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
-        }
-        // Fallback non-crypto hash only for environments without Web Crypto
-        let hash = 2166136261;
-        for (let i = 0; i < input.length; i++) {
-            hash ^= input.charCodeAt(i);
-            hash = Math.imul(hash, 16777619);
-        }
-        return `fnv-${(hash >>> 0).toString(16)}`;
-    }
-
-    function normalizeEmail(raw) {
-        const value = String(raw || '').trim().toLowerCase();
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-            return null;
-        }
-        return { type: 'email', key: value, display: value, phoneDigits: '', countryCode: '' };
-    }
-
-    function normalizePhone(raw, countryCode = '+91') {
-        const digits = String(raw || '').replace(/\D/g, '');
-        if (digits.length !== 10) {
-            return null;
-        }
-        const cc = String(countryCode || '+91').trim();
-        return {
-            type: 'phone',
-            key: `${cc}${digits}`,
-            display: `${cc} ${digits}`,
-            phoneDigits: digits,
-            countryCode: cc
-        };
-    }
-
-    function normalizeIdentifier(raw, countryCode = '+91') {
-        const trimmed = String(raw || '').trim();
-        if (!trimmed) return null;
-        if (trimmed.includes('@')) {
-            return normalizeEmail(trimmed);
-        }
-        return normalizePhone(trimmed, countryCode);
-    }
-
-    function getUsers() {
-        const list = readJson(global.localStorage, USERS_KEY, []);
-        return Array.isArray(list) ? list : [];
-    }
-
-    function saveUsers(users) {
-        writeJson(global.localStorage, USERS_KEY, users);
-    }
-
-    function findUser(identifierKey) {
-        const key = String(identifierKey || '').trim().toLowerCase();
-        return getUsers().find(
-            u => (u.email && u.email.toLowerCase() === key) || (u.phone && u.phone.toLowerCase() === key)
-        ) || null;
-    }
-
-    function getSession() {
-        return readJson(global.localStorage, SESSION_KEY, null);
-    }
-
-    function createSession(user) {
-        const session = {
-            userId: user.id,
-            fullName: user.fullName || '',
-            email: user.email || '',
-            phone: user.phone || '',
-            phoneDigits: user.phoneDigits || '',
-            identifier: user.email || user.phone,
-            loggedInAt: new Date().toISOString()
-        };
-        writeJson(global.localStorage, SESSION_KEY, session);
-        return session;
-    }
-
-    function logout() {
-        try {
-            global.localStorage.removeItem(SESSION_KEY);
-        } catch {
-            // Ignore
-        }
-    }
-
-    function generateOtpCode() {
-        if (global.crypto && typeof global.crypto.getRandomValues === 'function') {
-            const arr = new Uint32Array(1);
-            global.crypto.getRandomValues(arr);
-            return String(100000 + (arr[0] % 900000));
-        }
-        return String(100000 + Math.floor(Math.random() * 900000));
-    }
-
-    function sendOtp({ key, type, display, purpose = 'signup', fullName = '' }) {
-        const code = generateOtpCode();
-        const record = {
-            key,
-            type,
-            display,
-            purpose,
-            fullName,
-            code,
-            attempts: 0,
-            verified: false,
-            expiresAt: Date.now() + OTP_TTL_MS
-        };
-        writeJson(global.sessionStorage, OTP_KEY, record);
-        return { otp: code, expiresAt: record.expiresAt };
-    }
-
-    function verifyOtp(key, inputCode) {
-        const record = readJson(global.sessionStorage, OTP_KEY, null);
-        if (!record || record.key !== key) {
-            return { ok: false, error: 'No active OTP found. Please request a new code.' };
-        }
-        if (Date.now() > record.expiresAt) {
-            global.sessionStorage.removeItem(OTP_KEY);
-            return { ok: false, error: 'OTP has expired. Please resend a new code.' };
-        }
-        if (record.attempts >= MAX_OTP_ATTEMPTS) {
-            global.sessionStorage.removeItem(OTP_KEY);
-            return { ok: false, error: 'Too many invalid attempts. Please request a new OTP.' };
-        }
-        if (String(inputCode || '').trim() !== record.code) {
-            record.attempts += 1;
-            writeJson(global.sessionStorage, OTP_KEY, record);
-            const left = MAX_OTP_ATTEMPTS - record.attempts;
-            return {
-                ok: false,
-                error: left > 0
-                    ? `Incorrect OTP. ${left} attempt${left === 1 ? '' : 's'} remaining.`
-                    : 'Incorrect OTP. Please request a new code.'
-            };
-        }
-        record.verified = true;
-        writeJson(global.sessionStorage, OTP_KEY, record);
-        return { ok: true, record };
-    }
-
-    function clearPendingOtp() {
-        try {
-            global.sessionStorage.removeItem(OTP_KEY);
-        } catch {
-            // Ignore
-        }
-    }
-
-    function getPendingOtp() {
-        return readJson(global.sessionStorage, OTP_KEY, null);
-    }
-
-    function evaluatePasswordStrength(password) {
-        const value = String(password || '');
-        let score = 0;
-        if (value.length >= 8) score += 1;
-        if (/[A-Z]/.test(value) && /[a-z]/.test(value)) score += 1;
-        if (/\d/.test(value)) score += 1;
-        if (/[^A-Za-z0-9]/.test(value)) score += 1;
-
-        if (value.length === 0) return { score: 0, label: '', color: 'bg-stone-200' };
-        if (score <= 1) return { score: 1, label: 'Weak', color: 'bg-[#B33012]' };
-        if (score === 2) return { score: 2, label: 'Fair', color: 'bg-orange-500' };
-        if (score === 3) return { score: 3, label: 'Good', color: 'bg-[#F5A623]' };
-        return { score: 4, label: 'Strong', color: 'bg-emerald-600' };
-    }
-
-    async function completeRegistration({ key, fullName = '', password, phoneDigits = '' }) {
-        const record = getPendingOtp();
-        if (!record || record.key !== key || !record.verified) {
-            return { ok: false, error: 'Please verify your OTP before setting a password.' };
-        }
-        if (String(password || '').length < 6) {
-            return { ok: false, error: 'Password must be at least 6 characters.' };
-        }
-        if (findUser(key)) {
-            clearPendingOtp();
-            return { ok: false, error: 'An account already exists for this email or phone. Please log in.' };
-        }
-
-        const salt = randomHex(16);
-        const passwordHash = await hashPassword(password, salt);
-        const user = {
-            id: `usr-${randomHex(8)}`,
-            fullName: String(fullName || record.fullName || '').trim(),
-            email: record.type === 'email' ? record.key : '',
-            phone: record.type === 'phone' ? record.key : '',
-            phoneDigits: record.type === 'phone' ? (phoneDigits || record.key.replace(/^\+\d+/, '').slice(-10)) : '',
-            verifiedVia: record.type,
-            passwordSalt: salt,
-            passwordHash,
-            createdAt: new Date().toISOString()
-        };
-
-        const users = getUsers();
-        users.push(user);
-        saveUsers(users);
-        clearPendingOtp();
-
-        const session = createSession(user);
+        confirmationResult = null;
+        clearRecaptcha();
+        const session = userToSession(user);
+        writeSessionCache(session);
+        emitAuthChanged(session);
         return { ok: true, user, session };
+    } catch (err) {
+        return { ok: false, code: err?.code || '', error: formatFirebaseError(err) };
     }
+}
 
-    async function completePasswordReset({ key, password }) {
-        const record = getPendingOtp();
-        if (!record || record.key !== key || !record.verified || record.purpose !== 'reset') {
-            return { ok: false, error: 'Please verify your OTP before resetting your password.' };
-        }
-        if (String(password || '').length < 6) {
-            return { ok: false, error: 'Password must be at least 6 characters.' };
-        }
+async function logout() {
+    confirmationResult = null;
+    clearRecaptcha();
+    await signOut(auth);
+    writeSessionCache(null);
+    emitAuthChanged(null);
+}
 
-        const users = getUsers();
-        const idx = users.findIndex(
-            u => (u.email && u.email.toLowerCase() === key.toLowerCase()) ||
-                 (u.phone && u.phone.toLowerCase() === key.toLowerCase())
-        );
-        if (idx === -1) {
-            clearPendingOtp();
-            return { ok: false, error: 'No account found for this email or phone.' };
-        }
+export const CoffeeGoAuth = {
+    auth,
+    normalizeEmail,
+    normalizePhone,
+    normalizeIdentifier,
+    phoneToSyntheticEmail,
+    evaluatePasswordStrength,
+    formatFirebaseError,
+    getSession,
+    waitForAuthReady,
+    loginWithPassword,
+    registerWithEmail,
+    resendVerificationEmail,
+    sendEmailPasswordReset,
+    sendPhoneOtp,
+    verifyPhoneOtp,
+    setPasswordForPhoneUser,
+    logout
+};
 
-        const salt = randomHex(16);
-        const passwordHash = await hashPassword(password, salt);
-        users[idx].passwordSalt = salt;
-        users[idx].passwordHash = passwordHash;
-        saveUsers(users);
-        clearPendingOtp();
-
-        const session = createSession(users[idx]);
-        return { ok: true, user: users[idx], session };
-    }
-
-    async function loginWithPassword(identifierKey, password) {
-        const user = findUser(identifierKey);
-        if (!user) {
-            return {
-                ok: false,
-                code: 'USER_NOT_FOUND',
-                error: 'No account found with that email or phone. Please sign up first.'
-            };
-        }
-        const computed = await hashPassword(password, user.passwordSalt);
-        if (computed !== user.passwordHash) {
-            return {
-                ok: false,
-                code: 'INVALID_PASSWORD',
-                error: 'Incorrect password. Try again or use "Forgot password?".'
-            };
-        }
-        const session = createSession(user);
-        return { ok: true, user, session };
-    }
-
-    global.CoffeeGoAuth = {
-        normalizeEmail,
-        normalizePhone,
-        normalizeIdentifier,
-        findUser,
-        getSession,
-        logout,
-        sendOtp,
-        verifyOtp,
-        clearPendingOtp,
-        evaluatePasswordStrength,
-        completeRegistration,
-        completePasswordReset,
-        loginWithPassword
-    };
-})(window);
+window.CoffeeGoAuth = CoffeeGoAuth;

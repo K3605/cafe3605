@@ -789,12 +789,14 @@ function initAuthHeader() {
     });
 
     if (logoutBtn) {
-        logoutBtn.addEventListener('click', () => {
-            if (window.CoffeeGoAuth) window.CoffeeGoAuth.logout();
+        logoutBtn.addEventListener('click', async () => {
+            if (window.CoffeeGoAuth) await window.CoffeeGoAuth.logout();
             refreshHeader();
             showToast('You have been signed out.');
         });
     }
+
+    window.addEventListener('coffeego:auth-changed', refreshHeader);
 
     document.addEventListener('click', (e) => {
         if (userMenu && !userMenu.classList.contains('hidden')) {

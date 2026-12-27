@@ -1,9 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
+import {
+  EmailAuthProvider,
+  RecaptchaVerifier,
+  createUserWithEmailAndPassword,
+  linkWithCredential,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPhoneNumber,
+  updatePassword,
+  updateProfile,
+} from 'firebase/auth';
+import { auth as firebaseAuth, phoneToSyntheticEmail } from '../firebase';
 
 const OTP_LENGTH = 6;
 const RESEND_SECONDS = 30;
-const USERS_KEY = 'coffeego_users_v1';
-const SESSION_KEY = 'coffeego_session_v1';
 
 const normalizeEmail = (raw) => {
   const value = String(raw || '').trim().toLowerCase();
@@ -25,24 +36,29 @@ const normalizeIdentifier = (raw, countryCode = '+91') => {
   return trimmed.includes('@') ? normalizeEmail(trimmed) : normalizePhone(trimmed, countryCode);
 };
 
-const hashPassword = async (password, salt) => {
-  const data = new TextEncoder().encode(`${salt}:${password}`);
-  const digest = await crypto.subtle.digest('SHA-256', data);
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
-};
-
-const randomHex = (len = 16) => {
-  const bytes = new Uint8Array(len);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-};
-
-const readUsers = () => {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(USERS_KEY) || '[]');
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
+const formatFirebaseError = (err) => {
+  switch (err?.code) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+      return 'Incorrect email/phone or password.';
+    case 'auth/user-not-found':
+      return 'No account found with that email or phone. Please sign up first.';
+    case 'auth/email-already-in-use':
+      return 'An account already exists for this email. Log in directly with your password.';
+    case 'auth/invalid-verification-code':
+      return 'Incorrect 6-digit SMS OTP code.';
+    case 'auth/code-expired':
+      return 'OTP code expired. Please resend a new code.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please wait a few minutes.';
+    case 'auth/operation-not-allowed':
+      return 'Enable this sign-in provider in Firebase Console (Authentication → Sign-in method).';
+    case 'auth/unauthorized-domain':
+      return 'Add this domain in Firebase Console (Authentication → Settings → Authorized domains).';
+    case 'auth/billing-not-enabled':
+      return 'Real SMS OTP requires the Blaze plan or configured test phone numbers in Firebase Console.';
+    default:
+      return err?.message || 'Authentication failed. Please try again.';
   }
 };
 
@@ -60,37 +76,22 @@ const evaluateStrength = (value) => {
 };
 
 /**
- * Coffee Go - Complete Login & Registration Component
+ * Coffee Go - Complete Login & Registration Component (Firebase Auth)
  *
  * Flows:
- *  - Sign Up: Email or Phone -> 6-digit OTP verification -> Set Password
- *  - Log In: Email or Phone + Password (bypasses OTP for registered users)
- *  - Forgot Password: Email or Phone -> 6-digit OTP verification -> Set New Password
- *
- * Optional backend callbacks (falls back to browser localStorage + demo OTP when omitted):
- *  - onCheckUserExists?: (identifierKey) => Promise<boolean> | boolean
- *  - onSendOtp?: ({ key, type, display, purpose }) => Promise<{ demoOtp?: string } | void> | void
- *  - onVerifyOtp?: ({ key, otp, purpose }) => Promise<boolean> | boolean
- *  - onRegister?: ({ key, type, fullName, password }) => Promise<object> | object
- *  - onLogin?: ({ key, password }) => Promise<object> | object
- *  - onResetPassword?: ({ key, password }) => Promise<object> | object
- *  - onSuccess?: (session) => void
- *  - onBack?: () => void
+ *  - Log In: Email or Phone + Password (bypasses OTP via signInWithEmailAndPassword)
+ *  - Email Sign Up: createUserWithEmailAndPassword + sendEmailVerification
+ *  - Email Reset: sendPasswordResetEmail
+ *  - Phone OTP Sign Up / Reset: signInWithPhoneNumber (RecaptchaVerifier) -> verify 6-digit SMS OTP -> link/update password
  */
 export default function LoginPage({
   initialMode = 'login',
   logoSrc = '/images/coffeego_logo.png',
-  onCheckUserExists,
-  onSendOtp,
-  onVerifyOtp,
-  onRegister,
-  onLogin,
-  onResetPassword,
   onSuccess,
   onBack,
 }) {
   const [mode, setMode] = useState(initialMode); // 'login' | 'signup' | 'reset'
-  const [step, setStep] = useState(1); // 1: contact, 2: otp, 3: set-password
+  const [step, setStep] = useState(1); // 1: phone, 2: otp, 3: set-password
   const [channel, setChannel] = useState('email'); // 'email' | 'phone'
 
   // Login state (bypasses OTP)
@@ -108,10 +109,10 @@ export default function LoginPage({
 
   // OTP state
   const [otp, setOtp] = useState(Array(OTP_LENGTH).fill(''));
-  const [generatedOtp, setGeneratedOtp] = useState('');
-  const [demoOtp, setDemoOtp] = useState('');
+  const [confirmationResult, setConfirmationResult] = useState(null);
   const [resendTimer, setResendTimer] = useState(0);
   const otpRefs = useRef([]);
+  const recaptchaRef = useRef(null);
 
   // Set password state
   const [newPassword, setNewPassword] = useState('');
@@ -130,6 +131,13 @@ export default function LoginPage({
     return () => clearInterval(t);
   }, [resendTimer]);
 
+  useEffect(() => () => {
+    if (recaptchaRef.current) {
+      try { recaptchaRef.current.clear(); } catch { /* ignore */ }
+      recaptchaRef.current = null;
+    }
+  }, []);
+
   const strength = evaluateStrength(newPassword);
   const loginLooksNumeric = /^\d+$/.test(loginIdentifier.trim());
 
@@ -142,37 +150,39 @@ export default function LoginPage({
     setMode(nextMode);
     setStep(1);
     setOtp(Array(OTP_LENGTH).fill(''));
-    setDemoOtp('');
-    setGeneratedOtp('');
     setNewPassword('');
     setConfirmPassword('');
     resetFeedback();
   };
 
-  const localUserExists = (key) =>
-    readUsers().some((u) => u.email === key || u.phone === key);
+  const getRecaptcha = () => {
+    if (!recaptchaRef.current) {
+      recaptchaRef.current = new RecaptchaVerifier(firebaseAuth, 'react-recaptcha-container', {
+        size: 'invisible',
+      });
+    }
+    return recaptchaRef.current;
+  };
 
-  const issueOtpFor = async (contact, purpose) => {
+  const issueOtpFor = async (contact) => {
     setIsSubmitting(true);
     resetFeedback();
     try {
-      if (onSendOtp) {
-        const res = await onSendOtp({ ...contact, purpose });
-        setDemoOtp(res?.demoOtp || '');
-      } else {
-        await new Promise((r) => setTimeout(r, 350));
-        const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
-        setGeneratedOtp(code);
-        setDemoOtp(code);
-      }
+      const verifier = getRecaptcha();
+      const result = await signInWithPhoneNumber(firebaseAuth, contact.key, verifier);
+      setConfirmationResult(result);
       setVerifiedContact(contact);
       setOtp(Array(OTP_LENGTH).fill(''));
       setResendTimer(RESEND_SECONDS);
       setStep(2);
-      setStatusMessage(`A 6-digit OTP has been sent to ${contact.display}.`);
+      setStatusMessage(`SMS OTP sent to ${contact.display}.`);
       setTimeout(() => otpRefs.current[0]?.focus(), 50);
     } catch (err) {
-      setError(err?.message || 'Failed to send OTP.');
+      if (recaptchaRef.current) {
+        try { recaptchaRef.current.clear(); } catch { /* ignore */ }
+        recaptchaRef.current = null;
+      }
+      setError(formatFirebaseError(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -194,25 +204,12 @@ export default function LoginPage({
 
     setIsSubmitting(true);
     try {
-      let session;
-      if (onLogin) {
-        session = await onLogin({ key: contact.key, password: loginPassword });
-      } else {
-        const user = readUsers().find((u) => u.email === contact.key || u.phone === contact.key);
-        if (!user) {
-          throw new Error('No account found with that email or phone. Please sign up with OTP first.');
-        }
-        const computed = await hashPassword(loginPassword, user.passwordSalt);
-        if (computed !== user.passwordHash) {
-          throw new Error('Incorrect password. Try again or click "Forgot password?".');
-        }
-        session = { userId: user.id, fullName: user.fullName, identifier: user.email || user.phone };
-        localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-      }
+      const emailKey = contact.type === 'phone' ? phoneToSyntheticEmail(contact.key) : contact.key;
+      const cred = await signInWithEmailAndPassword(firebaseAuth, emailKey, loginPassword);
       setStatusMessage('Signed in directly without OTP!');
-      onSuccess?.(session);
+      onSuccess?.(cred.user);
     } catch (err) {
-      setError(err?.message || 'Unable to log in.');
+      setError(formatFirebaseError(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -222,30 +219,40 @@ export default function LoginPage({
     e.preventDefault();
     resetFeedback();
 
-    const contact =
-      channel === 'email'
-        ? normalizeEmail(signupEmail)
-        : normalizePhone(signupPhone, signupCountryCode);
+    if (channel === 'email') {
+      const contact = normalizeEmail(signupEmail);
+      if (!contact) {
+        setError('Please enter a valid email address.');
+        return;
+      }
+      setIsSubmitting(true);
+      try {
+        if (mode === 'reset') {
+          await sendPasswordResetEmail(firebaseAuth, contact.key);
+          setStatusMessage(`Password reset email sent to ${contact.display}.`);
+        } else {
+          if (newPassword.length < 6) throw new Error('Password must be at least 6 characters.');
+          if (newPassword !== confirmPassword) throw new Error('Passwords do not match.');
+          const cred = await createUserWithEmailAndPassword(firebaseAuth, contact.key, newPassword);
+          if (fullName.trim()) await updateProfile(cred.user, { displayName: fullName.trim() });
+          try { await sendEmailVerification(cred.user); } catch { /* non-fatal */ }
+          setStatusMessage(`Account created! Verification link sent to ${contact.display}.`);
+          onSuccess?.(cred.user);
+        }
+      } catch (err) {
+        setError(formatFirebaseError(err));
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
 
+    const contact = normalizePhone(signupPhone, signupCountryCode);
     if (!contact) {
-      setError(channel === 'email' ? 'Please enter a valid email address.' : 'Please enter a valid 10-digit mobile number.');
+      setError('Please enter a valid 10-digit mobile number.');
       return;
     }
-
-    const exists = onCheckUserExists
-      ? await onCheckUserExists(contact.key)
-      : localUserExists(contact.key);
-
-    if (mode === 'signup' && exists) {
-      setError(`An account already exists for ${contact.display}. Switch to Log In to enter your password directly.`);
-      return;
-    }
-    if (mode === 'reset' && !exists) {
-      setError('No account found for that email or phone number.');
-      return;
-    }
-
-    await issueOtpFor(contact, mode === 'reset' ? 'reset' : 'signup');
+    await issueOtpFor(contact);
   };
 
   const handleOtpChange = (index, value) => {
@@ -277,27 +284,23 @@ export default function LoginPage({
 
     const code = otp.join('');
     if (code.length !== OTP_LENGTH) {
-      setError('Please enter all 6 digits of your OTP.');
+      setError('Please enter all 6 digits of your SMS OTP.');
+      return;
+    }
+    if (!confirmationResult) {
+      setError('Please request a new OTP code first.');
       return;
     }
 
     setIsSubmitting(true);
     try {
-      if (onVerifyOtp) {
-        const ok = await onVerifyOtp({
-          key: verifiedContact.key,
-          otp: code,
-          purpose: mode === 'reset' ? 'reset' : 'signup',
-        });
-        if (!ok) throw new Error('Invalid OTP code.');
-      } else if (code !== generatedOtp) {
-        throw new Error('Incorrect OTP code. Please try again.');
-      }
-      setDemoOtp('');
+      await confirmationResult.confirm(code);
+      setNewPassword('');
+      setConfirmPassword('');
       setStep(3);
-      setStatusMessage('OTP verified! Now set your password for direct logins.');
+      setStatusMessage('Phone OTP verified! Now set your password for direct logins.');
     } catch (err) {
-      setError(err?.message || 'OTP verification failed.');
+      setError(formatFirebaseError(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -316,52 +319,43 @@ export default function LoginPage({
       return;
     }
 
+    const user = firebaseAuth.currentUser;
+    if (!user) {
+      setError('Please verify your phone OTP before setting a password.');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
-      let session;
-      if (mode === 'reset') {
-        if (onResetPassword) {
-          session = await onResetPassword({ key: verifiedContact.key, password: newPassword });
-        } else {
-          const users = readUsers();
-          const idx = users.findIndex((u) => u.email === verifiedContact.key || u.phone === verifiedContact.key);
-          if (idx === -1) throw new Error('Account not found.');
-          const salt = randomHex(16);
-          users[idx].passwordSalt = salt;
-          users[idx].passwordHash = await hashPassword(newPassword, salt);
-          localStorage.setItem(USERS_KEY, JSON.stringify(users));
-          session = { userId: users[idx].id, fullName: users[idx].fullName, identifier: verifiedContact.key };
-          localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-        }
-        setStatusMessage('Password updated! Next time log in directly with your password.');
-      } else if (onRegister) {
-        session = await onRegister({
-          key: verifiedContact.key,
-          type: verifiedContact.type,
-          fullName: fullName.trim(),
-          password: newPassword,
-        });
-      } else {
-        const salt = randomHex(16);
-        const user = {
-          id: `usr-${randomHex(8)}`,
-          fullName: fullName.trim(),
-          email: verifiedContact.type === 'email' ? verifiedContact.key : '',
-          phone: verifiedContact.type === 'phone' ? verifiedContact.key : '',
-          passwordSalt: salt,
-          passwordHash: await hashPassword(newPassword, salt),
-          createdAt: new Date().toISOString(),
-        };
-        const users = readUsers();
-        users.push(user);
-        localStorage.setItem(USERS_KEY, JSON.stringify(users));
-        session = { userId: user.id, fullName: user.fullName, identifier: verifiedContact.key };
-        localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-        setStatusMessage('Account created! Next time log in directly with your password.');
+      if (fullName.trim() && !user.displayName) {
+        await updateProfile(user, { displayName: fullName.trim() });
       }
-      onSuccess?.(session);
+      const hasPassword = user.providerData.some((p) => p.providerId === 'password');
+      if (hasPassword || mode === 'reset') {
+        if (hasPassword) {
+          await updatePassword(user, newPassword);
+        } else {
+          await linkWithCredential(user, EmailAuthProvider.credential(phoneToSyntheticEmail(verifiedContact.key), newPassword));
+        }
+      } else {
+        try {
+          await linkWithCredential(user, EmailAuthProvider.credential(phoneToSyntheticEmail(verifiedContact.key), newPassword));
+        } catch (linkErr) {
+          if (linkErr?.code === 'auth/provider-already-linked' || linkErr?.code === 'auth/credential-already-in-use') {
+            await updatePassword(user, newPassword);
+          } else {
+            throw linkErr;
+          }
+        }
+      }
+      setStatusMessage(
+        mode === 'reset'
+          ? 'Password updated! Next time log in directly with your phone and password.'
+          : 'Account ready! Next time log in directly with your phone and password.'
+      );
+      onSuccess?.(user);
     } catch (err) {
-      setError(err?.message || 'Could not save password.');
+      setError(formatFirebaseError(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -471,10 +465,10 @@ export default function LoginPage({
               </button>
             </div>
 
-            {/* Step Indicator */}
-            {mode !== 'login' && (
+            {/* Step Indicator (Phone OTP flow) */}
+            {mode !== 'login' && channel === 'phone' && (
               <div className="flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wider mb-5">
-                {['Contact', 'Verify OTP', 'Password'].map((label, i) => {
+                {['Phone', 'Verify OTP', 'Password'].map((label, i) => {
                   const n = i + 1;
                   const done = n < step;
                   const active = n === step;
@@ -502,20 +496,6 @@ export default function LoginPage({
             {statusMessage && (
               <div role="status" className="mb-4 px-4 py-3 rounded-xl bg-amber-50 border border-[#F5A623]/70 text-[#3E2018] text-xs sm:text-sm font-semibold">
                 {statusMessage}
-              </div>
-            )}
-            {demoOtp && step === 2 && (
-              <div className="mb-4 px-4 py-3 rounded-xl bg-[#F4EFEA] border-2 border-dashed border-[#F5A623] text-xs font-semibold flex items-center justify-between">
-                <span>
-                  Demo OTP: <strong className="font-mono text-base text-[#7F2417] tracking-widest ml-1">{demoOtp}</strong>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setOtp(demoOtp.split(''))}
-                  className="px-3 py-1 rounded-full bg-[#F5A623] text-[#3E2018] text-[10px] font-extrabold uppercase"
-                >
-                  Auto-Fill
-                </button>
               </div>
             )}
 
@@ -615,16 +595,60 @@ export default function LoginPage({
                 )}
 
                 {channel === 'email' ? (
-                  <div>
-                    <label className="block text-xs font-extrabold uppercase tracking-wider mb-1.5">Email Address</label>
-                    <input
-                      type="email"
-                      value={signupEmail}
-                      onChange={(e) => setSignupEmail(e.target.value)}
-                      placeholder="you@example.com"
-                      className="w-full px-4 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-medium outline-none focus:bg-white focus:border-[#F5A623]"
-                    />
-                  </div>
+                  <>
+                    <div>
+                      <label className="block text-xs font-extrabold uppercase tracking-wider mb-1.5">Email Address</label>
+                      <input
+                        type="email"
+                        value={signupEmail}
+                        onChange={(e) => setSignupEmail(e.target.value)}
+                        placeholder="you@example.com"
+                        className="w-full px-4 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-medium outline-none focus:bg-white focus:border-[#F5A623]"
+                      />
+                    </div>
+                    {mode === 'signup' && (
+                      <>
+                        <div>
+                          <label className="block text-xs font-extrabold uppercase tracking-wider mb-1.5">Create Password</label>
+                          <div className="relative">
+                            <input
+                              type={showNewPassword ? 'text' : 'password'}
+                              value={newPassword}
+                              onChange={(e) => setNewPassword(e.target.value)}
+                              placeholder="At least 6 characters"
+                              className="w-full pl-4 pr-16 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-medium outline-none focus:bg-white focus:border-[#F5A623]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowNewPassword((p) => !p)}
+                              className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[#7F2417]"
+                            >
+                              {showNewPassword ? 'Hide' : 'Show'}
+                            </button>
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-extrabold uppercase tracking-wider mb-1.5">Confirm Password</label>
+                          <div className="relative">
+                            <input
+                              type={showConfirmPassword ? 'text' : 'password'}
+                              value={confirmPassword}
+                              onChange={(e) => setConfirmPassword(e.target.value)}
+                              placeholder="Re-enter your password"
+                              className="w-full pl-4 pr-16 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-medium outline-none focus:bg-white focus:border-[#F5A623]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowConfirmPassword((p) => !p)}
+                              className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[#7F2417]"
+                            >
+                              {showConfirmPassword ? 'Hide' : 'Show'}
+                            </button>
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </>
                 ) : (
                   <div>
                     <label className="block text-xs font-extrabold uppercase tracking-wider mb-1.5">Mobile Number</label>
@@ -656,7 +680,13 @@ export default function LoginPage({
                   disabled={isSubmitting}
                   className="w-full py-3.5 rounded-full bg-[#F5A623] hover:bg-[#E09419] disabled:opacity-60 text-[#3E2018] font-extrabold text-sm uppercase tracking-wider shadow-lg transition"
                 >
-                  {isSubmitting ? 'Sending OTP...' : 'Send Verification OTP'}
+                  {isSubmitting
+                    ? 'Please wait...'
+                    : channel === 'phone'
+                      ? 'Send SMS OTP'
+                      : mode === 'reset'
+                        ? 'Send Reset Link'
+                        : 'Create Account & Verify Email'}
                 </button>
               </form>
             )}
@@ -775,6 +805,7 @@ export default function LoginPage({
                 </button>
               </form>
             )}
+            <div id="react-recaptcha-container" />
           </div>
         </div>
       </main>

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Sign In / Register - Coffee Go</title>
-    <meta name="description" content="Sign up with email or phone OTP verification and set a password for instant Coffee Go login." />
+    <meta name="description" content="Sign up or log in to Coffee Go with Firebase Authentication using Email or Phone OTP and password." />
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <link rel="stylesheet" href="/css/styles.css" />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>☕</text></svg>" />
@@ -53,22 +53,22 @@
                         <span class="text-[#F5A623]">Order Fast.</span>
                     </h1>
                     <p class="text-sm text-amber-50/90 leading-relaxed font-medium">
-                        Verify once with an OTP and set your password. Next time, skip the OTP and sign in directly with your email or phone and password!
+                        Powered by Firebase Auth. Sign up with your email or verify your phone once via SMS OTP, set a password, and skip OTPs on every future login!
                     </p>
                 </div>
 
                 <div class="relative z-10 mt-8 pt-6 border-t border-white/15 space-y-3 text-xs font-semibold text-amber-50/95">
                     <div class="flex items-center gap-3">
                         <span class="w-8 h-8 rounded-full bg-[#F5A623] text-[#3E2018] flex items-center justify-center shrink-0 font-black">1</span>
-                        <span>Sign up with Email or Phone</span>
+                        <span>Sign up with Email or Phone SMS OTP</span>
                     </div>
                     <div class="flex items-center gap-3">
                         <span class="w-8 h-8 rounded-full bg-[#F5A623] text-[#3E2018] flex items-center justify-center shrink-0 font-black">2</span>
-                        <span>Verify 6-digit OTP once</span>
+                        <span>Set your account password</span>
                     </div>
                     <div class="flex items-center gap-3">
                         <span class="w-8 h-8 rounded-full bg-[#F5A623] text-[#3E2018] flex items-center justify-center shrink-0 font-black">3</span>
-                        <span>Set password &amp; log in directly forever</span>
+                        <span>Log in directly with Email/Phone + Password</span>
                     </div>
                 </div>
             </div>
@@ -99,12 +99,12 @@
                     </button>
                 </div>
 
-                <!-- STEP INDICATOR (Visible during Sign Up / Forgot Password) -->
+                <!-- STEP INDICATOR (Visible during Phone OTP Sign Up / Reset) -->
                 <div id="step-indicator" class="hidden mb-5">
                     <div class="flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wider">
                         <span id="step-dot-1" class="flex items-center gap-1.5 text-[#B33012]">
                             <span class="w-5 h-5 rounded-full bg-[#B33012] text-white flex items-center justify-center text-[10px]">1</span>
-                            Contact
+                            Phone
                         </span>
                         <span class="flex-1 h-0.5 mx-2 bg-stone-200 rounded"></span>
                         <span id="step-dot-2" class="flex items-center gap-1.5 text-stone-400">
@@ -122,22 +122,19 @@
                 <!-- ALERTS -->
                 <div id="auth-error" role="alert" class="hidden mb-4 px-4 py-3 rounded-xl bg-red-50 border border-[#B33012]/30 text-[#7F2417] text-xs sm:text-sm font-semibold"></div>
                 <div id="auth-success" role="status" class="hidden mb-4 px-4 py-3 rounded-xl bg-amber-50 border border-[#F5A623]/70 text-[#3E2018] text-xs sm:text-sm font-semibold"></div>
-                <div id="demo-otp-banner" class="hidden mb-4 px-4 py-3 rounded-xl bg-[#F4EFEA] border-2 border-dashed border-[#F5A623] text-[#3E2018] text-xs font-semibold flex items-center justify-between gap-2">
-                    <div>
-                        <span class="uppercase tracking-wider font-extrabold text-[#B33012] block text-[10px]">Static Demo OTP (no SMS/email server)</span>
-                        <span>Your verification code is <strong id="demo-otp-value" class="font-mono text-base text-[#7F2417] tracking-widest ml-1"></strong></span>
-                    </div>
-                    <button type="button" id="autofill-otp-btn" class="px-3 py-1.5 rounded-full bg-[#F5A623] hover:bg-[#E09419] text-[#3E2018] text-[10px] font-extrabold uppercase tracking-wider shrink-0">
-                        Auto-Fill
-                    </button>
-                </div>
 
-                <!-- ALREADY LOGGED IN PANEL -->
+                <!-- SIGNED-IN PANEL -->
                 <div id="signed-in-panel" class="hidden space-y-4">
                     <div class="p-5 rounded-2xl bg-[#F4EFEA] border border-[#F5A623]/50">
                         <p class="text-[11px] font-extrabold uppercase tracking-wider text-[#B33012] mb-1">Currently Signed In</p>
                         <p id="signed-in-name" class="font-display text-2xl text-[#3E2018]"></p>
                         <p id="signed-in-identifier" class="text-sm font-semibold text-stone-600 mt-0.5"></p>
+                        <div id="email-verify-notice" class="hidden mt-3 pt-3 border-t border-stone-200 flex items-center justify-between gap-2 text-xs">
+                            <span class="text-amber-800 font-semibold">Email not verified yet</span>
+                            <button type="button" id="resend-email-verify-btn" class="font-extrabold text-[#B33012] hover:underline shrink-0">
+                                Resend link
+                            </button>
+                        </div>
                     </div>
                     <div class="flex flex-col sm:flex-row gap-3">
                         <a href="/" class="flex-1 text-center py-3.5 px-6 rounded-full bg-[#F5A623] hover:bg-[#E09419] text-[#3E2018] font-extrabold text-sm uppercase tracking-wider shadow-lg transition">
@@ -188,7 +185,7 @@
                         </button>
                     </div>
 
-                    <button type="submit" class="w-full py-3.5 px-6 rounded-full bg-[#F5A623] hover:bg-[#E09419] text-[#3E2018] font-extrabold text-sm uppercase tracking-wider shadow-lg hover:shadow-xl transition transform hover:-translate-y-0.5">
+                    <button type="submit" id="login-submit-btn" class="w-full py-3.5 px-6 rounded-full bg-[#F5A623] hover:bg-[#E09419] disabled:opacity-60 text-[#3E2018] font-extrabold text-sm uppercase tracking-wider shadow-lg hover:shadow-xl transition transform hover:-translate-y-0.5">
                         Log In
                     </button>
 
@@ -200,9 +197,9 @@
                     </p>
                 </form>
 
-                <!-- 2. SIGN UP / RESET STEP 1: ENTER EMAIL OR PHONE -->
-                <form id="contact-form" class="hidden space-y-4" novalidate>
-                    <!-- Email vs Phone selector -->
+                <!-- 2. SIGN UP / RESET STEP 1: CHOOSE EMAIL OR PHONE -->
+                <div id="signup-panel" class="hidden space-y-4">
+                    <!-- Channel Selector -->
                     <div class="grid grid-cols-2 gap-2">
                         <button type="button" id="channel-email-btn"
                             class="py-2.5 px-3 rounded-xl border-2 border-[#B33012] bg-[#B33012]/5 text-[#7F2417] text-xs font-extrabold uppercase tracking-wider transition">
@@ -210,45 +207,106 @@
                         </button>
                         <button type="button" id="channel-phone-btn"
                             class="py-2.5 px-3 rounded-xl border-2 border-stone-200 bg-white text-stone-600 text-xs font-extrabold uppercase tracking-wider transition">
-                            Phone Number
+                            Phone OTP
                         </button>
                     </div>
 
-                    <div id="signup-name-wrapper">
-                        <label for="signup-name" class="block text-xs font-extrabold uppercase tracking-wider text-[#3E2018] mb-1.5">
-                            Full Name <span class="text-stone-400 font-semibold normal-case">(optional)</span>
-                        </label>
-                        <input id="signup-name" type="text" autocomplete="name" placeholder="Rahul Sharma"
-                            class="w-full px-4 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-medium text-[#3E2018] placeholder-stone-400 outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
-                    </div>
-
-                    <div id="channel-email-field">
-                        <label for="signup-email" class="block text-xs font-extrabold uppercase tracking-wider text-[#3E2018] mb-1.5">
-                            Email Address
-                        </label>
-                        <input id="signup-email" type="email" autocomplete="email" placeholder="you@example.com"
-                            class="w-full px-4 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-medium text-[#3E2018] placeholder-stone-400 outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
-                    </div>
-
-                    <div id="channel-phone-field" class="hidden">
-                        <label for="signup-phone" class="block text-xs font-extrabold uppercase tracking-wider text-[#3E2018] mb-1.5">
-                            Mobile Number
-                        </label>
-                        <div class="flex gap-2">
-                            <select id="signup-country-code" aria-label="Country code"
-                                class="px-3 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-bold text-[#3E2018] outline-none focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40">
-                                <option value="+91">+91</option>
-                                <option value="+1">+1</option>
-                                <option value="+44">+44</option>
-                            </select>
-                            <input id="signup-phone" type="tel" inputmode="numeric" maxlength="10" placeholder="9799450432"
-                                class="flex-1 px-4 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-semibold tracking-wider text-[#3E2018] placeholder-stone-400 outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
+                    <!-- EMAIL SIGN UP FORM (Firebase Email/Password + Verification Link) -->
+                    <form id="email-signup-form" class="space-y-4" novalidate>
+                        <div>
+                            <label for="email-signup-name" class="block text-xs font-extrabold uppercase tracking-wider text-[#3E2018] mb-1.5">
+                                Full Name <span class="text-stone-400 font-semibold normal-case">(optional)</span>
+                            </label>
+                            <input id="email-signup-name" type="text" autocomplete="name" placeholder="Rahul Sharma"
+                                class="w-full px-4 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-medium text-[#3E2018] placeholder-stone-400 outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
                         </div>
-                    </div>
 
-                    <button type="submit" id="send-otp-btn" class="w-full py-3.5 px-6 rounded-full bg-[#F5A623] hover:bg-[#E09419] text-[#3E2018] font-extrabold text-sm uppercase tracking-wider shadow-lg hover:shadow-xl transition transform hover:-translate-y-0.5">
-                        Send Verification OTP
-                    </button>
+                        <div>
+                            <label for="email-signup-input" class="block text-xs font-extrabold uppercase tracking-wider text-[#3E2018] mb-1.5">
+                                Email Address
+                            </label>
+                            <input id="email-signup-input" type="email" autocomplete="email" placeholder="you@example.com" required
+                                class="w-full px-4 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-medium text-[#3E2018] placeholder-stone-400 outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
+                        </div>
+
+                        <div id="email-signup-password-fields" class="space-y-4">
+                            <div>
+                                <label for="email-signup-password" class="block text-xs font-extrabold uppercase tracking-wider text-[#3E2018] mb-1.5">
+                                    Create Password
+                                </label>
+                                <div class="relative">
+                                    <input id="email-signup-password" type="password" autocomplete="new-password" placeholder="At least 6 characters" required
+                                        class="w-full pl-4 pr-16 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-medium text-[#3E2018] placeholder-stone-400 outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
+                                    <button type="button" data-toggle-password="email-signup-password"
+                                        class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[#7F2417] hover:text-[#B33012] px-1.5 py-1">
+                                        Show
+                                    </button>
+                                </div>
+                                <div class="mt-2 flex items-center gap-2">
+                                    <div class="flex-1 h-1.5 rounded-full bg-stone-200 overflow-hidden">
+                                        <div id="email-strength-bar" class="h-full w-0 bg-stone-200 transition-all duration-300"></div>
+                                    </div>
+                                    <span id="email-strength-label" class="text-[11px] font-bold text-stone-500 min-w-[44px] text-right"></span>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label for="email-signup-confirm" class="block text-xs font-extrabold uppercase tracking-wider text-[#3E2018] mb-1.5">
+                                    Confirm Password
+                                </label>
+                                <div class="relative">
+                                    <input id="email-signup-confirm" type="password" autocomplete="new-password" placeholder="Re-enter your password" required
+                                        class="w-full pl-4 pr-16 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-medium text-[#3E2018] placeholder-stone-400 outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
+                                    <button type="button" data-toggle-password="email-signup-confirm"
+                                        class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[#7F2417] hover:text-[#B33012] px-1.5 py-1">
+                                        Show
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <p id="email-flow-note" class="text-[11px] text-stone-500 font-medium">
+                            Firebase sends a verification link directly to your email address (native Firebase Auth).
+                        </p>
+
+                        <button type="submit" id="email-signup-submit-btn" class="w-full py-3.5 px-6 rounded-full bg-[#F5A623] hover:bg-[#E09419] disabled:opacity-60 text-[#3E2018] font-extrabold text-sm uppercase tracking-wider shadow-lg hover:shadow-xl transition transform hover:-translate-y-0.5">
+                            Create Account &amp; Verify Email
+                        </button>
+                    </form>
+
+                    <!-- PHONE STEP 1 FORM (Firebase SMS OTP) -->
+                    <form id="phone-contact-form" class="hidden space-y-4" novalidate>
+                        <div id="phone-name-wrapper">
+                            <label for="phone-signup-name" class="block text-xs font-extrabold uppercase tracking-wider text-[#3E2018] mb-1.5">
+                                Full Name <span class="text-stone-400 font-semibold normal-case">(optional)</span>
+                            </label>
+                            <input id="phone-signup-name" type="text" autocomplete="name" placeholder="Rahul Sharma"
+                                class="w-full px-4 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-medium text-[#3E2018] placeholder-stone-400 outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
+                        </div>
+
+                        <div>
+                            <label for="signup-phone" class="block text-xs font-extrabold uppercase tracking-wider text-[#3E2018] mb-1.5">
+                                Mobile Number
+                            </label>
+                            <div class="flex gap-2">
+                                <select id="signup-country-code" aria-label="Country code"
+                                    class="px-3 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-bold text-[#3E2018] outline-none focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40">
+                                    <option value="+91">+91</option>
+                                    <option value="+1">+1</option>
+                                    <option value="+44">+44</option>
+                                </select>
+                                <input id="signup-phone" type="tel" inputmode="numeric" maxlength="10" placeholder="9799450432"
+                                    class="flex-1 px-4 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-semibold tracking-wider text-[#3E2018] placeholder-stone-400 outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
+                            </div>
+                            <p class="text-[11px] text-stone-500 font-medium mt-1.5">
+                                Firebase will send a real 6-digit SMS OTP. After verifying, you&apos;ll set a password for direct logins.
+                            </p>
+                        </div>
+
+                        <button type="submit" id="send-otp-btn" class="w-full py-3.5 px-6 rounded-full bg-[#F5A623] hover:bg-[#E09419] disabled:opacity-60 text-[#3E2018] font-extrabold text-sm uppercase tracking-wider shadow-lg hover:shadow-xl transition transform hover:-translate-y-0.5">
+                            Send SMS OTP
+                        </button>
+                    </form>
 
                     <p class="text-center text-xs text-stone-500 font-medium pt-1">
                         Already have an account?
@@ -256,17 +314,17 @@
                             Log in with password
                         </button>
                     </p>
-                </form>
+                </div>
 
-                <!-- 3. STEP 2: VERIFY 6-DIGIT OTP -->
+                <!-- 3. PHONE STEP 2: VERIFY 6-DIGIT SMS OTP -->
                 <form id="otp-form" class="hidden space-y-5" novalidate>
                     <div>
                         <div class="flex items-center justify-between mb-2">
                             <label class="text-xs font-extrabold uppercase tracking-wider text-[#3E2018]">
-                                Enter 6-Digit OTP
+                                Enter 6-Digit SMS OTP
                             </label>
                             <button type="button" id="change-contact-btn" class="text-xs font-bold text-[#B33012] hover:text-[#7F2417] hover:underline">
-                                Change
+                                Change number
                             </button>
                         </div>
 
@@ -287,16 +345,16 @@
                         </div>
                     </div>
 
-                    <button type="submit" class="w-full py-3.5 px-6 rounded-full bg-[#B33012] hover:bg-[#7F2417] text-white font-extrabold text-sm uppercase tracking-wider shadow-lg hover:shadow-xl transition transform hover:-translate-y-0.5">
+                    <button type="submit" id="verify-otp-btn" class="w-full py-3.5 px-6 rounded-full bg-[#B33012] hover:bg-[#7F2417] disabled:opacity-60 text-white font-extrabold text-sm uppercase tracking-wider shadow-lg hover:shadow-xl transition transform hover:-translate-y-0.5">
                         Verify OTP &amp; Continue
                     </button>
                 </form>
 
-                <!-- 4. STEP 3: SET PASSWORD -->
+                <!-- 4. PHONE STEP 3: SET PASSWORD -->
                 <form id="set-password-form" class="hidden space-y-4" novalidate>
                     <div class="px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-2">
                         <span class="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px]">✓</span>
-                        <span>Verified: <strong id="verified-contact-label"></strong></span>
+                        <span>Phone verified: <strong id="verified-contact-label"></strong></span>
                     </div>
 
                     <div>
@@ -311,7 +369,6 @@
                                 Show
                             </button>
                         </div>
-                        <!-- Strength Bar -->
                         <div class="mt-2 flex items-center gap-2">
                             <div class="flex-1 h-1.5 rounded-full bg-stone-200 overflow-hidden">
                                 <div id="strength-bar" class="h-full w-0 bg-stone-200 transition-all duration-300"></div>
@@ -334,529 +391,566 @@
                         </div>
                     </div>
 
-                    <button type="submit" id="save-password-btn" class="w-full py-3.5 px-6 rounded-full bg-[#F5A623] hover:bg-[#E09419] text-[#3E2018] font-extrabold text-sm uppercase tracking-wider shadow-lg hover:shadow-xl transition transform hover:-translate-y-0.5">
-                        Set Password &amp; Create Account
+                    <button type="submit" id="save-password-btn" class="w-full py-3.5 px-6 rounded-full bg-[#F5A623] hover:bg-[#E09419] disabled:opacity-60 text-[#3E2018] font-extrabold text-sm uppercase tracking-wider shadow-lg hover:shadow-xl transition transform hover:-translate-y-0.5">
+                        Set Password &amp; Finish
                     </button>
                 </form>
 
+                <!-- Invisible reCAPTCHA container required by Firebase Phone Auth -->
+                <div id="recaptcha-container"></div>
+
                 <p class="mt-7 pt-5 border-t border-stone-100 text-center text-[11px] text-stone-400 font-medium">
-                    Demo client-side auth stores accounts in your browser with salted SHA-256 password hashing. For production, connect OTP delivery &amp; auth to a secure backend.
+                    Secured by Firebase Authentication (<span class="font-semibold">coffeego-bebb4</span>).
                 </p>
             </div>
         </div>
     </main>
 
-    <script src="/js/auth.js?v=1"></script>
-    <script>
-        (function () {
-            const auth = window.CoffeeGoAuth;
-            const els = {
-                heading: document.getElementById('auth-heading'),
-                subheading: document.getElementById('auth-subheading'),
-                tabs: document.getElementById('auth-tabs'),
-                tabLogin: document.getElementById('tab-login'),
-                tabSignup: document.getElementById('tab-signup'),
-                stepIndicator: document.getElementById('step-indicator'),
-                stepDots: [
-                    document.getElementById('step-dot-1'),
-                    document.getElementById('step-dot-2'),
-                    document.getElementById('step-dot-3')
-                ],
-                error: document.getElementById('auth-error'),
-                success: document.getElementById('auth-success'),
-                demoBanner: document.getElementById('demo-otp-banner'),
-                demoOtpValue: document.getElementById('demo-otp-value'),
-                autofillOtpBtn: document.getElementById('autofill-otp-btn'),
-                signedInPanel: document.getElementById('signed-in-panel'),
-                signedInName: document.getElementById('signed-in-name'),
-                signedInIdentifier: document.getElementById('signed-in-identifier'),
-                logoutBtn: document.getElementById('logout-btn'),
-                loginForm: document.getElementById('login-form'),
-                loginIdentifier: document.getElementById('login-identifier'),
-                loginCountryCode: document.getElementById('login-country-code'),
-                loginPassword: document.getElementById('login-password'),
-                contactForm: document.getElementById('contact-form'),
-                signupNameWrapper: document.getElementById('signup-name-wrapper'),
-                signupName: document.getElementById('signup-name'),
-                channelEmailBtn: document.getElementById('channel-email-btn'),
-                channelPhoneBtn: document.getElementById('channel-phone-btn'),
-                channelEmailField: document.getElementById('channel-email-field'),
-                channelPhoneField: document.getElementById('channel-phone-field'),
-                signupEmail: document.getElementById('signup-email'),
-                signupPhone: document.getElementById('signup-phone'),
-                signupCountryCode: document.getElementById('signup-country-code'),
-                sendOtpBtn: document.getElementById('send-otp-btn'),
-                otpForm: document.getElementById('otp-form'),
-                otpBoxes: Array.from(document.querySelectorAll('.otp-box')),
-                otpSentTo: document.getElementById('otp-sent-to'),
-                resendOtpBtn: document.getElementById('resend-otp-btn'),
-                changeContactBtn: document.getElementById('change-contact-btn'),
-                setPasswordForm: document.getElementById('set-password-form'),
-                verifiedLabel: document.getElementById('verified-contact-label'),
-                newPassword: document.getElementById('new-password'),
-                confirmPassword: document.getElementById('confirm-password'),
-                strengthBar: document.getElementById('strength-bar'),
-                strengthLabel: document.getElementById('strength-label'),
-                savePasswordBtn: document.getElementById('save-password-btn')
-            };
+    <script type="module">
+        import { CoffeeGoAuth as auth } from '/js/auth.js?v=2';
 
-            let mode = 'login'; // 'login' | 'signup' | 'reset'
-            let step = 1; // 1: contact, 2: otp, 3: set-password
-            let channel = 'email'; // 'email' | 'phone'
-            let currentContact = null;
-            let currentOtpPreview = '';
-            let resendInterval = null;
-            let resendSeconds = 0;
+        const els = {
+            heading: document.getElementById('auth-heading'),
+            subheading: document.getElementById('auth-subheading'),
+            tabs: document.getElementById('auth-tabs'),
+            tabLogin: document.getElementById('tab-login'),
+            tabSignup: document.getElementById('tab-signup'),
+            stepIndicator: document.getElementById('step-indicator'),
+            stepDots: [
+                document.getElementById('step-dot-1'),
+                document.getElementById('step-dot-2'),
+                document.getElementById('step-dot-3')
+            ],
+            error: document.getElementById('auth-error'),
+            success: document.getElementById('auth-success'),
+            signedInPanel: document.getElementById('signed-in-panel'),
+            signedInName: document.getElementById('signed-in-name'),
+            signedInIdentifier: document.getElementById('signed-in-identifier'),
+            emailVerifyNotice: document.getElementById('email-verify-notice'),
+            resendEmailVerifyBtn: document.getElementById('resend-email-verify-btn'),
+            logoutBtn: document.getElementById('logout-btn'),
+            loginForm: document.getElementById('login-form'),
+            loginIdentifier: document.getElementById('login-identifier'),
+            loginCountryCode: document.getElementById('login-country-code'),
+            loginPassword: document.getElementById('login-password'),
+            loginSubmitBtn: document.getElementById('login-submit-btn'),
+            signupPanel: document.getElementById('signup-panel'),
+            channelEmailBtn: document.getElementById('channel-email-btn'),
+            channelPhoneBtn: document.getElementById('channel-phone-btn'),
+            emailSignupForm: document.getElementById('email-signup-form'),
+            emailSignupName: document.getElementById('email-signup-name'),
+            emailSignupInput: document.getElementById('email-signup-input'),
+            emailSignupPasswordFields: document.getElementById('email-signup-password-fields'),
+            emailSignupPassword: document.getElementById('email-signup-password'),
+            emailSignupConfirm: document.getElementById('email-signup-confirm'),
+            emailStrengthBar: document.getElementById('email-strength-bar'),
+            emailStrengthLabel: document.getElementById('email-strength-label'),
+            emailFlowNote: document.getElementById('email-flow-note'),
+            emailSignupSubmitBtn: document.getElementById('email-signup-submit-btn'),
+            phoneContactForm: document.getElementById('phone-contact-form'),
+            phoneNameWrapper: document.getElementById('phone-name-wrapper'),
+            phoneSignupName: document.getElementById('phone-signup-name'),
+            signupPhone: document.getElementById('signup-phone'),
+            signupCountryCode: document.getElementById('signup-country-code'),
+            sendOtpBtn: document.getElementById('send-otp-btn'),
+            otpForm: document.getElementById('otp-form'),
+            otpBoxes: Array.from(document.querySelectorAll('.otp-box')),
+            otpSentTo: document.getElementById('otp-sent-to'),
+            resendOtpBtn: document.getElementById('resend-otp-btn'),
+            changeContactBtn: document.getElementById('change-contact-btn'),
+            verifyOtpBtn: document.getElementById('verify-otp-btn'),
+            setPasswordForm: document.getElementById('set-password-form'),
+            verifiedLabel: document.getElementById('verified-contact-label'),
+            newPassword: document.getElementById('new-password'),
+            confirmPassword: document.getElementById('confirm-password'),
+            strengthBar: document.getElementById('strength-bar'),
+            strengthLabel: document.getElementById('strength-label'),
+            savePasswordBtn: document.getElementById('save-password-btn')
+        };
 
-            function clearAlerts() {
-                els.error.classList.add('hidden');
-                els.error.innerHTML = '';
-                els.success.classList.add('hidden');
-                els.success.textContent = '';
-            }
+        let mode = new URLSearchParams(window.location.search).get('mode') === 'signup' ? 'signup' : 'login'; // 'login' | 'signup' | 'reset'
+        let channel = 'email'; // 'email' | 'phone'
+        let phoneStep = 1; // 1: enter phone, 2: verify SMS OTP, 3: set password
+        let currentPhoneContact = null;
+        let resendInterval = null;
+        let resendSeconds = 0;
+        let suppressSignedInRedirect = false;
 
-            function showError(msg, actionHtml = '') {
-                els.success.classList.add('hidden');
-                els.error.innerHTML = `<span>${msg}</span>${actionHtml}`;
-                els.error.classList.remove('hidden');
-            }
+        function clearAlerts() {
+            els.error.classList.add('hidden');
+            els.error.textContent = '';
+            els.success.classList.add('hidden');
+            els.success.textContent = '';
+        }
 
-            function showSuccess(msg) {
-                els.error.classList.add('hidden');
-                els.success.textContent = msg;
-                els.success.classList.remove('hidden');
-            }
+        function showError(msg) {
+            els.success.classList.add('hidden');
+            els.error.textContent = msg;
+            els.error.classList.remove('hidden');
+        }
 
-            function updateStepDots(activeStep) {
-                els.stepDots.forEach((dot, idx) => {
-                    const num = idx + 1;
-                    const circle = dot.querySelector('span');
-                    if (num < activeStep) {
-                        dot.className = 'flex items-center gap-1.5 text-emerald-700';
-                        circle.className = 'w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px]';
-                        circle.textContent = '✓';
-                    } else if (num === activeStep) {
-                        dot.className = 'flex items-center gap-1.5 text-[#B33012]';
-                        circle.className = 'w-5 h-5 rounded-full bg-[#B33012] text-white flex items-center justify-center text-[10px]';
-                        circle.textContent = String(num);
-                    } else {
-                        dot.className = 'flex items-center gap-1.5 text-stone-400';
-                        circle.className = 'w-5 h-5 rounded-full bg-stone-200 text-stone-500 flex items-center justify-center text-[10px]';
-                        circle.textContent = String(num);
-                    }
-                });
-            }
+        function showSuccess(msg) {
+            els.error.classList.add('hidden');
+            els.success.textContent = msg;
+            els.success.classList.remove('hidden');
+        }
 
-            function setChannel(nextChannel) {
-                channel = nextChannel;
-                clearAlerts();
-                if (channel === 'email') {
-                    els.channelEmailBtn.className = 'py-2.5 px-3 rounded-xl border-2 border-[#B33012] bg-[#B33012]/5 text-[#7F2417] text-xs font-extrabold uppercase tracking-wider transition';
-                    els.channelPhoneBtn.className = 'py-2.5 px-3 rounded-xl border-2 border-stone-200 bg-white text-stone-600 text-xs font-extrabold uppercase tracking-wider transition';
-                    els.channelEmailField.classList.remove('hidden');
-                    els.channelPhoneField.classList.add('hidden');
+        function setBusy(btn, busy, busyLabel, idleLabel) {
+            if (!btn) return;
+            btn.disabled = busy;
+            btn.textContent = busy ? busyLabel : idleLabel;
+        }
+
+        function updateStepDots(activeStep) {
+            els.stepDots.forEach((dot, idx) => {
+                const num = idx + 1;
+                const circle = dot.querySelector('span');
+                if (num < activeStep) {
+                    dot.className = 'flex items-center gap-1.5 text-emerald-700';
+                    circle.className = 'w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px]';
+                    circle.textContent = '✓';
+                } else if (num === activeStep) {
+                    dot.className = 'flex items-center gap-1.5 text-[#B33012]';
+                    circle.className = 'w-5 h-5 rounded-full bg-[#B33012] text-white flex items-center justify-center text-[10px]';
+                    circle.textContent = String(num);
                 } else {
-                    els.channelPhoneBtn.className = 'py-2.5 px-3 rounded-xl border-2 border-[#B33012] bg-[#B33012]/5 text-[#7F2417] text-xs font-extrabold uppercase tracking-wider transition';
-                    els.channelEmailBtn.className = 'py-2.5 px-3 rounded-xl border-2 border-stone-200 bg-white text-stone-600 text-xs font-extrabold uppercase tracking-wider transition';
-                    els.channelPhoneField.classList.remove('hidden');
-                    els.channelEmailField.classList.add('hidden');
+                    dot.className = 'flex items-center gap-1.5 text-stone-400';
+                    circle.className = 'w-5 h-5 rounded-full bg-stone-200 text-stone-500 flex items-center justify-center text-[10px]';
+                    circle.textContent = String(num);
                 }
-            }
+            });
+        }
 
-            function startResendTimer() {
-                clearInterval(resendInterval);
-                resendSeconds = 30;
-                els.resendOtpBtn.disabled = true;
-                els.resendOtpBtn.textContent = `Resend in ${resendSeconds}s`;
-                resendInterval = setInterval(() => {
-                    resendSeconds -= 1;
-                    if (resendSeconds <= 0) {
-                        clearInterval(resendInterval);
-                        els.resendOtpBtn.disabled = false;
-                        els.resendOtpBtn.textContent = 'Resend OTP';
-                    } else {
-                        els.resendOtpBtn.textContent = `Resend in ${resendSeconds}s`;
-                    }
-                }, 1000);
-            }
+        function updateStrengthUI(value, bar, label) {
+            const info = auth.evaluatePasswordStrength(value);
+            bar.className = `h-full transition-all duration-300 ${info.color}`;
+            bar.style.width = `${info.score * 25}%`;
+            label.textContent = info.label;
+        }
 
-            function hideAllPanels() {
-                els.signedInPanel.classList.add('hidden');
-                els.loginForm.classList.add('hidden');
-                els.contactForm.classList.add('hidden');
-                els.otpForm.classList.add('hidden');
-                els.setPasswordForm.classList.add('hidden');
-                els.demoBanner.classList.add('hidden');
-            }
-
-            function render() {
-                const session = auth.getSession();
-                hideAllPanels();
-
-                if (session && mode !== 'force-guest') {
-                    els.tabs.classList.add('hidden');
-                    els.stepIndicator.classList.add('hidden');
-                    els.heading.textContent = 'Your Account';
-                    els.subheading.textContent = 'You are signed in and ready to order.';
-                    els.signedInName.textContent = session.fullName || 'Coffee Go Member';
-                    els.signedInIdentifier.textContent = session.identifier;
-                    els.signedInPanel.classList.remove('hidden');
-                    return;
-                }
-
-                els.tabs.classList.remove('hidden');
-                const activeTabCls = 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold uppercase tracking-wider transition-all bg-[#B33012] text-white shadow-md';
-                const inactiveTabCls = 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold uppercase tracking-wider transition-all text-[#3E2018]/70 hover:text-[#7F2417]';
-
-                if (mode === 'login') {
-                    els.tabLogin.className = activeTabCls;
-                    els.tabLogin.setAttribute('aria-selected', 'true');
-                    els.tabSignup.className = inactiveTabCls;
-                    els.tabSignup.setAttribute('aria-selected', 'false');
-                    els.stepIndicator.classList.add('hidden');
-                    els.heading.textContent = 'Welcome Back';
-                    els.subheading.textContent = 'Log in directly with your email or phone and password.';
-                    els.loginForm.classList.remove('hidden');
-                    return;
-                }
-
-                els.tabSignup.className = activeTabCls;
-                els.tabSignup.setAttribute('aria-selected', 'true');
-                els.tabLogin.className = inactiveTabCls;
-                els.tabLogin.setAttribute('aria-selected', 'false');
-                els.stepIndicator.classList.remove('hidden');
-                updateStepDots(step);
-
-                if (mode === 'reset') {
-                    els.heading.textContent = 'Reset Password';
-                    els.subheading.textContent = 'Verify your email or phone with an OTP, then choose a new password.';
-                    els.signupNameWrapper.classList.add('hidden');
-                    els.savePasswordBtn.textContent = 'Update Password & Log In';
+        function startResendTimer() {
+            clearInterval(resendInterval);
+            resendSeconds = 30;
+            els.resendOtpBtn.disabled = true;
+            els.resendOtpBtn.textContent = `Resend in ${resendSeconds}s`;
+            resendInterval = setInterval(() => {
+                resendSeconds -= 1;
+                if (resendSeconds <= 0) {
+                    clearInterval(resendInterval);
+                    els.resendOtpBtn.disabled = false;
+                    els.resendOtpBtn.textContent = 'Resend OTP';
                 } else {
-                    els.heading.textContent = 'Create Account';
-                    els.subheading.textContent = 'Verify once via OTP and set a password for future direct logins.';
-                    els.signupNameWrapper.classList.remove('hidden');
-                    els.savePasswordBtn.textContent = 'Set Password & Create Account';
+                    els.resendOtpBtn.textContent = `Resend in ${resendSeconds}s`;
                 }
+            }, 1000);
+        }
 
-                if (step === 1) {
-                    els.contactForm.classList.remove('hidden');
-                } else if (step === 2) {
-                    els.otpForm.classList.remove('hidden');
-                    els.otpSentTo.textContent = currentContact ? currentContact.display : '';
-                    if (currentOtpPreview) {
-                        els.demoOtpValue.textContent = currentOtpPreview;
-                        els.demoBanner.classList.remove('hidden');
-                    }
-                } else if (step === 3) {
-                    els.setPasswordForm.classList.remove('hidden');
-                    els.verifiedLabel.textContent = currentContact ? currentContact.display : '';
-                }
+        function hideAllPanels() {
+            els.signedInPanel.classList.add('hidden');
+            els.loginForm.classList.add('hidden');
+            els.signupPanel.classList.add('hidden');
+            els.otpForm.classList.add('hidden');
+            els.setPasswordForm.classList.add('hidden');
+        }
+
+        function render() {
+            const session = auth.getSession();
+            hideAllPanels();
+
+            // Keep user inside the set-password flow immediately after Phone OTP verification
+            if (session && !suppressSignedInRedirect) {
+                els.tabs.classList.add('hidden');
+                els.stepIndicator.classList.add('hidden');
+                els.heading.textContent = 'Your Account';
+                els.subheading.textContent = 'You are signed in with Firebase Authentication.';
+                els.signedInName.textContent = session.fullName || 'Coffee Go Member';
+                els.signedInIdentifier.textContent = session.identifier;
+                els.emailVerifyNotice.classList.toggle('hidden', !(session.email && !session.emailVerified));
+                els.signedInPanel.classList.remove('hidden');
+                return;
             }
 
-            // Password visibility toggles
-            document.querySelectorAll('[data-toggle-password]').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    const input = document.getElementById(btn.getAttribute('data-toggle-password'));
-                    if (!input) return;
-                    const showing = input.type === 'text';
-                    input.type = showing ? 'password' : 'text';
-                    btn.textContent = showing ? 'Show' : 'Hide';
-                });
-            });
+            els.tabs.classList.remove('hidden');
+            const activeTabCls = 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold uppercase tracking-wider transition-all bg-[#B33012] text-white shadow-md';
+            const inactiveTabCls = 'py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold uppercase tracking-wider transition-all text-[#3E2018]/70 hover:text-[#7F2417]';
 
-            // Show country code dropdown automatically when typing digits into login identifier
-            els.loginIdentifier.addEventListener('input', () => {
-                const v = els.loginIdentifier.value.trim();
-                const looksNumeric = /^\d+$/.test(v) && v.length > 0;
-                els.loginCountryCode.classList.toggle('hidden', !looksNumeric);
-            });
+            if (mode === 'login') {
+                els.tabLogin.className = activeTabCls;
+                els.tabLogin.setAttribute('aria-selected', 'true');
+                els.tabSignup.className = inactiveTabCls;
+                els.tabSignup.setAttribute('aria-selected', 'false');
+                els.stepIndicator.classList.add('hidden');
+                els.heading.textContent = 'Welcome Back';
+                els.subheading.textContent = 'Log in directly with your email or phone and password.';
+                els.loginForm.classList.remove('hidden');
+                return;
+            }
 
-            // Tabs & links
-            els.tabLogin.addEventListener('click', () => {
-                mode = 'login';
-                step = 1;
-                auth.clearPendingOtp();
-                clearAlerts();
-                render();
-            });
-            els.tabSignup.addEventListener('click', () => {
-                mode = 'signup';
-                step = 1;
-                auth.clearPendingOtp();
-                clearAlerts();
-                render();
-            });
-            document.getElementById('goto-signup-btn').addEventListener('click', () => {
-                mode = 'signup';
-                step = 1;
-                clearAlerts();
-                render();
-            });
-            document.getElementById('goto-login-btn').addEventListener('click', () => {
-                mode = 'login';
-                step = 1;
-                clearAlerts();
-                render();
-            });
-            document.getElementById('forgot-password-btn').addEventListener('click', () => {
-                mode = 'reset';
-                step = 1;
-                auth.clearPendingOtp();
-                clearAlerts();
-                const raw = els.loginIdentifier.value.trim();
-                if (raw.includes('@')) {
-                    setChannel('email');
-                    els.signupEmail.value = raw;
-                } else if (/^\d{10}$/.test(raw.replace(/\D/g, ''))) {
-                    setChannel('phone');
-                    els.signupPhone.value = raw.replace(/\D/g, '');
-                }
-                render();
-            });
-            els.channelEmailBtn.addEventListener('click', () => setChannel('email'));
-            els.channelPhoneBtn.addEventListener('click', () => setChannel('phone'));
-            els.changeContactBtn.addEventListener('click', () => {
-                step = 1;
-                auth.clearPendingOtp();
-                clearInterval(resendInterval);
-                clearAlerts();
-                render();
-            });
-            els.logoutBtn.addEventListener('click', () => {
-                auth.logout();
-                mode = 'login';
-                step = 1;
-                clearAlerts();
-                showSuccess('You have been signed out.');
-                render();
-            });
+            els.tabSignup.className = activeTabCls;
+            els.tabSignup.setAttribute('aria-selected', 'true');
+            els.tabLogin.className = inactiveTabCls;
+            els.tabLogin.setAttribute('aria-selected', 'false');
 
-            // OTP box navigation & paste
-            els.otpBoxes.forEach((box, idx) => {
-                box.addEventListener('input', () => {
-                    box.value = box.value.replace(/\D/g, '').slice(-1);
-                    if (box.value && idx < els.otpBoxes.length - 1) {
-                        els.otpBoxes[idx + 1].focus();
-                    }
-                });
-                box.addEventListener('keydown', (e) => {
-                    if (e.key === 'Backspace' && !box.value && idx > 0) {
-                        els.otpBoxes[idx - 1].focus();
-                    }
-                });
-                box.addEventListener('paste', (e) => {
-                    e.preventDefault();
-                    const digits = (e.clipboardData.getData('text') || '').replace(/\D/g, '').slice(0, 6);
-                    digits.split('').forEach((ch, i) => {
-                        if (els.otpBoxes[i]) els.otpBoxes[i].value = ch;
-                    });
-                    const target = els.otpBoxes[Math.min(digits.length, 5)];
-                    if (target) target.focus();
-                });
-            });
+            const isReset = mode === 'reset';
+            els.heading.textContent = isReset ? 'Reset Password' : 'Create Account';
+            els.subheading.textContent = isReset
+                ? 'Reset via Email link or Phone SMS OTP.'
+                : 'Sign up with Email verification or Phone SMS OTP + password.';
 
-            els.autofillOtpBtn.addEventListener('click', () => {
-                currentOtpPreview.split('').forEach((ch, i) => {
+            if (channel === 'email') {
+                els.channelEmailBtn.className = 'py-2.5 px-3 rounded-xl border-2 border-[#B33012] bg-[#B33012]/5 text-[#7F2417] text-xs font-extrabold uppercase tracking-wider transition';
+                els.channelPhoneBtn.className = 'py-2.5 px-3 rounded-xl border-2 border-stone-200 bg-white text-stone-600 text-xs font-extrabold uppercase tracking-wider transition';
+                els.stepIndicator.classList.add('hidden');
+                els.signupPanel.classList.remove('hidden');
+                els.emailSignupForm.classList.remove('hidden');
+                els.phoneContactForm.classList.add('hidden');
+                els.emailSignupName.parentElement.classList.toggle('hidden', isReset);
+                els.emailSignupPasswordFields.classList.toggle('hidden', isReset);
+                els.emailFlowNote.textContent = isReset
+                    ? 'Firebase will send a password reset link directly to your email inbox.'
+                    : 'Firebase sends a verification link directly to your email address (native Firebase Auth).';
+                els.emailSignupSubmitBtn.textContent = isReset
+                    ? 'Send Reset Link'
+                    : 'Create Account & Verify Email';
+                return;
+            }
+
+            // Phone OTP channel (3-step flow)
+            els.channelPhoneBtn.className = 'py-2.5 px-3 rounded-xl border-2 border-[#B33012] bg-[#B33012]/5 text-[#7F2417] text-xs font-extrabold uppercase tracking-wider transition';
+            els.channelEmailBtn.className = 'py-2.5 px-3 rounded-xl border-2 border-stone-200 bg-white text-stone-600 text-xs font-extrabold uppercase tracking-wider transition';
+            els.stepIndicator.classList.remove('hidden');
+            updateStepDots(phoneStep);
+            els.phoneNameWrapper.classList.toggle('hidden', isReset);
+            els.savePasswordBtn.textContent = isReset
+                ? 'Update Password & Log In'
+                : 'Set Password & Finish';
+
+            if (phoneStep === 1) {
+                els.signupPanel.classList.remove('hidden');
+                els.emailSignupForm.classList.add('hidden');
+                els.phoneContactForm.classList.remove('hidden');
+            } else if (phoneStep === 2) {
+                els.otpForm.classList.remove('hidden');
+                els.otpSentTo.textContent = currentPhoneContact ? currentPhoneContact.display : '';
+            } else if (phoneStep === 3) {
+                els.setPasswordForm.classList.remove('hidden');
+                els.verifiedLabel.textContent = currentPhoneContact ? currentPhoneContact.display : '';
+            }
+        }
+
+        // Show/Hide password toggles
+        document.querySelectorAll('[data-toggle-password]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const input = document.getElementById(btn.getAttribute('data-toggle-password'));
+                if (!input) return;
+                const showing = input.type === 'text';
+                input.type = showing ? 'password' : 'text';
+                btn.textContent = showing ? 'Show' : 'Hide';
+            });
+        });
+
+        // Password strength meters
+        els.emailSignupPassword.addEventListener('input', () =>
+            updateStrengthUI(els.emailSignupPassword.value, els.emailStrengthBar, els.emailStrengthLabel)
+        );
+        els.newPassword.addEventListener('input', () =>
+            updateStrengthUI(els.newPassword.value, els.strengthBar, els.strengthLabel)
+        );
+
+        // Auto-show country code selector when typing digits in Log In field
+        els.loginIdentifier.addEventListener('input', () => {
+            const v = els.loginIdentifier.value.trim();
+            els.loginCountryCode.classList.toggle('hidden', !(/^\d+$/.test(v) && v.length > 0));
+        });
+
+        // Tabs & navigation
+        els.tabLogin.addEventListener('click', () => {
+            mode = 'login';
+            phoneStep = 1;
+            clearAlerts();
+            render();
+        });
+        els.tabSignup.addEventListener('click', () => {
+            mode = 'signup';
+            phoneStep = 1;
+            clearAlerts();
+            render();
+        });
+        document.getElementById('goto-signup-btn').addEventListener('click', () => {
+            mode = 'signup';
+            phoneStep = 1;
+            clearAlerts();
+            render();
+        });
+        document.getElementById('goto-login-btn').addEventListener('click', () => {
+            mode = 'login';
+            phoneStep = 1;
+            clearAlerts();
+            render();
+        });
+        document.getElementById('forgot-password-btn').addEventListener('click', () => {
+            mode = 'reset';
+            phoneStep = 1;
+            clearAlerts();
+            const raw = els.loginIdentifier.value.trim();
+            if (raw.includes('@')) {
+                channel = 'email';
+                els.emailSignupInput.value = raw;
+            } else if (/^\d{10}$/.test(raw.replace(/\D/g, ''))) {
+                channel = 'phone';
+                els.signupPhone.value = raw.replace(/\D/g, '');
+            }
+            render();
+        });
+        els.channelEmailBtn.addEventListener('click', () => {
+            channel = 'email';
+            phoneStep = 1;
+            clearAlerts();
+            render();
+        });
+        els.channelPhoneBtn.addEventListener('click', () => {
+            channel = 'phone';
+            phoneStep = 1;
+            clearAlerts();
+            render();
+        });
+        els.changeContactBtn.addEventListener('click', () => {
+            phoneStep = 1;
+            clearInterval(resendInterval);
+            clearAlerts();
+            render();
+        });
+
+        // Signed-in actions
+        els.logoutBtn.addEventListener('click', async () => {
+            suppressSignedInRedirect = false;
+            await auth.logout();
+            mode = 'login';
+            phoneStep = 1;
+            clearAlerts();
+            showSuccess('You have been signed out.');
+            render();
+        });
+        els.resendEmailVerifyBtn.addEventListener('click', async () => {
+            const res = await auth.resendVerificationEmail();
+            if (res.ok) showSuccess('Verification email sent! Check your inbox.');
+            else showError(res.error);
+        });
+
+        // OTP input box UX
+        els.otpBoxes.forEach((box, idx) => {
+            box.addEventListener('input', () => {
+                box.value = box.value.replace(/\D/g, '').slice(-1);
+                if (box.value && idx < els.otpBoxes.length - 1) els.otpBoxes[idx + 1].focus();
+            });
+            box.addEventListener('keydown', (e) => {
+                if (e.key === 'Backspace' && !box.value && idx > 0) els.otpBoxes[idx - 1].focus();
+            });
+            box.addEventListener('paste', (e) => {
+                e.preventDefault();
+                const digits = (e.clipboardData.getData('text') || '').replace(/\D/g, '').slice(0, 6);
+                digits.split('').forEach((ch, i) => {
                     if (els.otpBoxes[i]) els.otpBoxes[i].value = ch;
                 });
-                els.otpBoxes[5].focus();
+                const target = els.otpBoxes[Math.min(digits.length, 5)];
+                if (target) target.focus();
             });
+        });
 
-            // Password strength meter
-            els.newPassword.addEventListener('input', () => {
-                const { score, label, color } = auth.evaluatePasswordStrength(els.newPassword.value);
-                els.strengthBar.className = `h-full transition-all duration-300 ${color}`;
-                els.strengthBar.style.width = `${score * 25}%`;
-                els.strengthLabel.textContent = label;
-            });
+        // 1. DIRECT LOGIN SUBMIT (NO OTP)
+        els.loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            clearAlerts();
 
-            // 1. DIRECT LOGIN SUBMIT (NO OTP)
-            els.loginForm.addEventListener('submit', async (e) => {
-                e.preventDefault();
-                clearAlerts();
-
-                const contact = auth.normalizeIdentifier(els.loginIdentifier.value, els.loginCountryCode.value);
-                if (!contact) {
-                    showError('Enter a valid email address or 10-digit mobile number.');
-                    return;
-                }
-                const password = els.loginPassword.value;
-                if (!password) {
-                    showError('Please enter your password.');
-                    return;
-                }
-
-                const result = await auth.loginWithPassword(contact.key, password);
-                if (!result.ok) {
-                    if (result.code === 'USER_NOT_FOUND') {
-                        showError(
-                            `${result.error} `,
-                            `<button type="button" id="inline-signup-jump" class="underline font-extrabold text-[#B33012] ml-1">Sign up with OTP</button>`
-                        );
-                        document.getElementById('inline-signup-jump')?.addEventListener('click', () => {
-                            mode = 'signup';
-                            step = 1;
-                            if (contact.type === 'email') {
-                                setChannel('email');
-                                els.signupEmail.value = contact.key;
-                            } else {
-                                setChannel('phone');
-                                els.signupPhone.value = contact.phoneDigits;
-                                els.signupCountryCode.value = contact.countryCode;
-                            }
-                            clearAlerts();
-                            render();
-                        });
-                    } else {
-                        showError(result.error);
-                    }
-                    return;
-                }
-
-                showSuccess('Signed in directly! Redirecting to menu...');
-                setTimeout(() => { window.location.href = '/'; }, 600);
-            });
-
-            // 2. SEND OTP (SIGN UP OR RESET)
-            function issueOtp() {
-                const issued = auth.sendOtp({
-                    key: currentContact.key,
-                    type: currentContact.type,
-                    display: currentContact.display,
-                    purpose: mode === 'reset' ? 'reset' : 'signup',
-                    fullName: els.signupName.value.trim()
-                });
-                currentOtpPreview = issued.otp;
-                els.otpBoxes.forEach(b => { b.value = ''; });
-                startResendTimer();
-                step = 2;
-                render();
-                showSuccess(`Verification OTP sent to ${currentContact.display}.`);
-                setTimeout(() => els.otpBoxes[0].focus(), 60);
+            const contact = auth.normalizeIdentifier(els.loginIdentifier.value, els.loginCountryCode.value);
+            if (!contact) {
+                showError('Enter a valid email address or 10-digit mobile number.');
+                return;
+            }
+            const password = els.loginPassword.value;
+            if (!password) {
+                showError('Please enter your password.');
+                return;
             }
 
-            els.contactForm.addEventListener('submit', (e) => {
-                e.preventDefault();
-                clearAlerts();
+            setBusy(els.loginSubmitBtn, true, 'Signing In...', 'Log In');
+            const res = await auth.loginWithPassword(contact, password);
+            setBusy(els.loginSubmitBtn, false, 'Signing In...', 'Log In');
 
-                const contact = channel === 'email'
-                    ? auth.normalizeEmail(els.signupEmail.value)
-                    : auth.normalizePhone(els.signupPhone.value, els.signupCountryCode.value);
+            if (!res.ok) {
+                showError(res.error);
+                return;
+            }
+            showSuccess('Signed in directly! Redirecting to menu...');
+            setTimeout(() => { window.location.href = '/'; }, 600);
+        });
 
-                if (!contact) {
-                    showError(channel === 'email'
-                        ? 'Please enter a valid email address.'
-                        : 'Please enter a valid 10-digit mobile number.');
-                    return;
-                }
+        // 2. EMAIL SIGN UP / EMAIL PASSWORD RESET
+        els.emailSignupForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            clearAlerts();
 
-                const existing = auth.findUser(contact.key);
-                if (mode === 'signup' && existing) {
-                    showError(
-                        `Account already exists for ${contact.display}. `,
-                        `<button type="button" id="inline-login-jump" class="underline font-extrabold text-[#B33012] ml-1">Log in with password</button>`
-                    );
-                    document.getElementById('inline-login-jump')?.addEventListener('click', () => {
-                        mode = 'login';
-                        step = 1;
-                        els.loginIdentifier.value = contact.type === 'email' ? contact.key : contact.phoneDigits;
-                        els.loginCountryCode.classList.toggle('hidden', contact.type !== 'phone');
-                        if (contact.type === 'phone') els.loginCountryCode.value = contact.countryCode;
-                        clearAlerts();
-                        render();
-                        els.loginPassword.focus();
-                    });
-                    return;
-                }
-                if (mode === 'reset' && !existing) {
-                    showError('No account found with that email or phone number. Please sign up instead.');
-                    return;
-                }
+            const contact = auth.normalizeEmail(els.emailSignupInput.value);
+            if (!contact) {
+                showError('Please enter a valid email address.');
+                return;
+            }
 
-                currentContact = contact;
-                issueOtp();
-            });
-
-            els.resendOtpBtn.addEventListener('click', () => {
-                if (!currentContact) return;
-                clearAlerts();
-                issueOtp();
-            });
-
-            // 3. VERIFY OTP -> MOVE TO SET PASSWORD
-            els.otpForm.addEventListener('submit', (e) => {
-                e.preventDefault();
-                clearAlerts();
-                const code = els.otpBoxes.map(b => b.value).join('');
-                if (code.length !== 6) {
-                    showError('Please enter all 6 digits of your OTP.');
-                    return;
-                }
-
-                const res = auth.verifyOtp(currentContact.key, code);
+            if (mode === 'reset') {
+                setBusy(els.emailSignupSubmitBtn, true, 'Sending Reset Link...', 'Send Reset Link');
+                const res = await auth.sendEmailPasswordReset(contact.key);
+                setBusy(els.emailSignupSubmitBtn, false, 'Sending Reset Link...', 'Send Reset Link');
                 if (!res.ok) {
                     showError(res.error);
                     return;
                 }
-
-                clearInterval(resendInterval);
-                currentOtpPreview = '';
-                els.newPassword.value = '';
-                els.confirmPassword.value = '';
-                els.strengthBar.style.width = '0%';
-                els.strengthLabel.textContent = '';
-                step = 3;
-                render();
-                showSuccess('OTP verified! Now set your password for direct logins.');
-                setTimeout(() => els.newPassword.focus(), 60);
-            });
-
-            // 4. SET PASSWORD -> CREATE ACCOUNT / UPDATE PASSWORD
-            els.setPasswordForm.addEventListener('submit', async (e) => {
-                e.preventDefault();
-                clearAlerts();
-
-                const password = els.newPassword.value;
-                const confirm = els.confirmPassword.value;
-                if (password.length < 6) {
-                    showError('Password must be at least 6 characters long.');
-                    return;
-                }
-                if (password !== confirm) {
-                    showError('Passwords do not match. Please re-enter them.');
-                    return;
-                }
-
-                const result = mode === 'reset'
-                    ? await auth.completePasswordReset({ key: currentContact.key, password })
-                    : await auth.completeRegistration({
-                        key: currentContact.key,
-                        fullName: els.signupName.value.trim(),
-                        password,
-                        phoneDigits: currentContact.phoneDigits
-                    });
-
-                if (!result.ok) {
-                    showError(result.error);
-                    return;
-                }
-
-                showSuccess(
-                    mode === 'reset'
-                        ? 'Password updated! Next time log in directly with your password.'
-                        : 'Account created! Next time log in directly with your password.'
-                );
-                setTimeout(() => { window.location.href = '/'; }, 800);
-            });
-
-            // Support ?mode=signup query param
-            if (new URLSearchParams(window.location.search).get('mode') === 'signup') {
-                mode = 'signup';
+                showSuccess(`Password reset email sent to ${contact.display}. Check your inbox!`);
+                return;
             }
 
+            const password = els.emailSignupPassword.value;
+            const confirm = els.emailSignupConfirm.value;
+            if (password.length < 6) {
+                showError('Password must be at least 6 characters.');
+                return;
+            }
+            if (password !== confirm) {
+                showError('Passwords do not match.');
+                return;
+            }
+
+            setBusy(els.emailSignupSubmitBtn, true, 'Creating Account...', 'Create Account & Verify Email');
+            const res = await auth.registerWithEmail({
+                email: contact.key,
+                password,
+                fullName: els.emailSignupName.value.trim()
+            });
+            setBusy(els.emailSignupSubmitBtn, false, 'Creating Account...', 'Create Account & Verify Email');
+
+            if (!res.ok) {
+                showError(res.error);
+                return;
+            }
+            showSuccess(`Account created! We sent a verification link to ${contact.display}.`);
             render();
-        })();
+        });
+
+        // 3. PHONE STEP 1: SEND REAL FIREBASE SMS OTP
+        async function triggerSendOtp() {
+            setBusy(els.sendOtpBtn, true, 'Sending SMS OTP...', 'Send SMS OTP');
+            const res = await auth.sendPhoneOtp(currentPhoneContact, 'recaptcha-container');
+            setBusy(els.sendOtpBtn, false, 'Sending SMS OTP...', 'Send SMS OTP');
+
+            if (!res.ok) {
+                showError(res.error);
+                return;
+            }
+            els.otpBoxes.forEach((b) => { b.value = ''; });
+            startResendTimer();
+            phoneStep = 2;
+            render();
+            showSuccess(`SMS OTP sent to ${currentPhoneContact.display}.`);
+            setTimeout(() => els.otpBoxes[0].focus(), 60);
+        }
+
+        els.phoneContactForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            clearAlerts();
+
+            const contact = auth.normalizePhone(els.signupPhone.value, els.signupCountryCode.value);
+            if (!contact) {
+                showError('Please enter a valid 10-digit mobile number.');
+                return;
+            }
+            currentPhoneContact = contact;
+            suppressSignedInRedirect = true;
+            await triggerSendOtp();
+        });
+
+        els.resendOtpBtn.addEventListener('click', async () => {
+            if (!currentPhoneContact) return;
+            clearAlerts();
+            await triggerSendOtp();
+        });
+
+        // 4. PHONE STEP 2: VERIFY 6-DIGIT SMS OTP
+        els.otpForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            clearAlerts();
+
+            const code = els.otpBoxes.map((b) => b.value).join('');
+            if (code.length !== 6) {
+                showError('Please enter all 6 digits of the SMS OTP.');
+                return;
+            }
+
+            setBusy(els.verifyOtpBtn, true, 'Verifying...', 'Verify OTP & Continue');
+            const res = await auth.verifyPhoneOtp(code);
+            setBusy(els.verifyOtpBtn, false, 'Verifying...', 'Verify OTP & Continue');
+
+            if (!res.ok) {
+                showError(res.error);
+                return;
+            }
+            clearInterval(resendInterval);
+            els.newPassword.value = '';
+            els.confirmPassword.value = '';
+            els.strengthBar.style.width = '0%';
+            els.strengthLabel.textContent = '';
+            phoneStep = 3;
+            render();
+            showSuccess('Phone OTP verified! Now set your password so future logins skip OTP.');
+            setTimeout(() => els.newPassword.focus(), 60);
+        });
+
+        // 5. PHONE STEP 3: SET PASSWORD FOR FUTURE DIRECT LOGINS
+        els.setPasswordForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            clearAlerts();
+
+            const password = els.newPassword.value;
+            const confirm = els.confirmPassword.value;
+            if (password.length < 6) {
+                showError('Password must be at least 6 characters.');
+                return;
+            }
+            if (password !== confirm) {
+                showError('Passwords do not match.');
+                return;
+            }
+
+            const isReset = mode === 'reset';
+            const idleLabel = isReset ? 'Update Password & Log In' : 'Set Password & Finish';
+            setBusy(els.savePasswordBtn, true, 'Saving Password...', idleLabel);
+            const res = await auth.setPasswordForPhoneUser({
+                contact: currentPhoneContact,
+                password,
+                fullName: els.phoneSignupName.value.trim(),
+                isReset
+            });
+            setBusy(els.savePasswordBtn, false, 'Saving Password...', idleLabel);
+
+            if (!res.ok) {
+                showError(res.error);
+                return;
+            }
+
+            suppressSignedInRedirect = false;
+            showSuccess(
+                isReset
+                    ? 'Password updated! Next time log in directly with your phone and password.'
+                    : 'Account ready! Next time log in directly with your phone and password.'
+            );
+            setTimeout(() => { window.location.href = '/'; }, 800);
+        });
+
+        // Sync UI whenever Firebase auth state changes
+        window.addEventListener('coffeego:auth-changed', () => {
+            if (!suppressSignedInRedirect) render();
+        });
+
+        auth.waitForAuthReady().then(() => render());
+        render();
     </script>
 </body>
 </html>
