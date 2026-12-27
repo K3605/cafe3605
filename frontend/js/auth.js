@@ -96,6 +96,14 @@ function getSession() {
     return readSessionCache();
 }
 
+function isAuthenticated() {
+    return Boolean(auth.currentUser);
+}
+
+function getCurrentUser() {
+    return auth.currentUser || null;
+}
+
 function normalizeEmail(raw) {
     const value = String(raw || '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
@@ -413,6 +421,8 @@ export const CoffeeGoAuth = {
     evaluatePasswordStrength,
     formatFirebaseError,
     getSession,
+    isAuthenticated,
+    getCurrentUser,
     waitForAuthReady,
     loginWithPassword,
     registerWithEmail,

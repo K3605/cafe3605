@@ -68,6 +68,68 @@ function safeWriteStorage(key, value) {
     }
 }
 
+// ---------------- FIREBASE AUTH GUARD FOR ORDERING ----------------
+let authRedirectPending = false;
+
+async function ensureAuthenticatedForOrder(actionLabel = 'place an order', triggerBtn = null) {
+    if (window.CoffeeGoAuth && typeof window.CoffeeGoAuth.waitForAuthReady === 'function') {
+        await window.CoffeeGoAuth.waitForAuthReady();
+    }
+
+    const isAuthed = Boolean(
+        window.CoffeeGoAuth &&
+        typeof window.CoffeeGoAuth.isAuthenticated === 'function' &&
+        window.CoffeeGoAuth.isAuthenticated()
+    );
+
+    if (isAuthed) return true;
+
+    if (triggerBtn) {
+        triggerBtn.disabled = true;
+        triggerBtn.setAttribute('aria-disabled', 'true');
+        triggerBtn.classList.add('opacity-60', 'cursor-not-allowed');
+    }
+
+    if (!authRedirectPending) {
+        authRedirectPending = true;
+        showToast(`Please log in to ${actionLabel}. Redirecting to login...`, 'error');
+        const returnTo = encodeURIComponent(
+            `${window.location.pathname || '/'}${window.location.search || ''}${window.location.hash || ''}`
+        );
+        setTimeout(() => {
+            window.location.href = `/login.html?redirect=${returnTo}`;
+        }, 550);
+    }
+    return false;
+}
+
+function isUserAuthenticatedSync() {
+    return Boolean(
+        window.CoffeeGoAuth &&
+        typeof window.CoffeeGoAuth.isAuthenticated === 'function' &&
+        window.CoffeeGoAuth.isAuthenticated()
+    );
+}
+
+function syncOrderAuthUI() {
+    const authed = isUserAuthenticatedSync();
+    const checkoutBtn = document.getElementById('checkout-btn');
+    if (checkoutBtn) {
+        checkoutBtn.setAttribute('data-auth-required', authed ? 'false' : 'true');
+        if (authed) {
+            checkoutBtn.disabled = false;
+            checkoutBtn.removeAttribute('aria-disabled');
+            checkoutBtn.classList.remove('opacity-75', 'bg-stone-600', 'hover:bg-stone-700');
+            checkoutBtn.classList.add('bg-[#B33012]', 'hover:bg-[#9E2B10]');
+            checkoutBtn.textContent = 'PROCEED TO CHECKOUT';
+        } else {
+            checkoutBtn.classList.remove('bg-[#B33012]', 'hover:bg-[#9E2B10]');
+            checkoutBtn.classList.add('bg-stone-600', 'hover:bg-stone-700', 'opacity-75');
+            checkoutBtn.textContent = 'LOG IN TO PLACE ORDER';
+        }
+    }
+}
+
 // Toast notification helper
 function showToast(message, type = 'success') {
     const toast = document.getElementById('toast');
@@ -169,9 +231,11 @@ function initCart() {
             const itemId = btn.getAttribute('data-item-id');
             const itemName = btn.getAttribute('data-item-name');
             const size = btn.getAttribute('data-item-size') || 'Regular';
-            addToCart(itemId, itemName, size);
+            addToCart(itemId, itemName, size, btn);
         });
     });
+
+    syncOrderAuthUI();
 }
 
 function toggleCartDrawer() {
@@ -208,7 +272,10 @@ function resolveItemPrice(item, size) {
     return unitPrice;
 }
 
-function addToCart(menuItemId, itemName = 'Item', size = 'Regular') {
+async function addToCart(menuItemId, itemName = 'Item', size = 'Regular', triggerBtn = null) {
+    const allowed = await ensureAuthenticatedForOrder('add items and order', triggerBtn);
+    if (!allowed) return;
+
     const item = findMenuItemById(menuItemId);
     if (!item) {
         showToast('Item not found in menu', 'error');
@@ -492,7 +559,7 @@ function renderDailyZoneItems(searchTerm = activeSearchTerm) {
                                 ${escapeHtmlAttr(item.priceDisplay || '₹' + item.price)}
                             </span>
                         </div>
-                        <button type="button" data-item-id="${safeId}" data-item-name="${safeName}" onclick="handleCardAddToCart(this.dataset.itemId, this.dataset.itemName)" class="bg-[#F5A623] hover:bg-[#E09419] text-stone-950 font-bold text-xs uppercase px-4 py-2 rounded-full shadow-sm hover:shadow transition transform hover:scale-105 flex items-center gap-1.5">
+                        <button type="button" data-item-id="${safeId}" data-item-name="${safeName}" onclick="handleCardAddToCart(this.dataset.itemId, this.dataset.itemName, this)" class="bg-[#F5A623] hover:bg-[#E09419] text-stone-950 font-bold text-xs uppercase px-4 py-2 rounded-full shadow-sm hover:shadow transition transform hover:scale-105 flex items-center gap-1.5">
                             <svg class="w-3.5 h-3.5 text-stone-900" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
                             </svg>
@@ -523,7 +590,7 @@ function selectItemSize(itemId, sizeName, sizePrice, btn) {
     }
 }
 
-function handleCardAddToCart(itemId, itemName) {
+function handleCardAddToCart(itemId, itemName, triggerBtn = null) {
     const card = document.getElementById(`card-${itemId}`);
     let selectedSize = 'Regular';
     if (card) {
@@ -532,11 +599,15 @@ function handleCardAddToCart(itemId, itemName) {
             selectedSize = activePill.getAttribute('data-size');
         }
     }
-    addToCart(itemId, itemName, selectedSize);
+    addToCart(itemId, itemName, selectedSize, triggerBtn);
 }
 
 // ---------------- CHECKOUT MODAL (CLIENT-SIDE ORDER CONFIRMATION) ----------------
-function openCheckoutModal() {
+async function openCheckoutModal() {
+    const checkoutBtn = document.getElementById('checkout-btn');
+    const allowed = await ensureAuthenticatedForOrder('place an order', checkoutBtn);
+    if (!allowed) return;
+
     if (!cartState.items || cartState.items.length === 0) {
         showToast('Your cart is empty!', 'error');
         return;
@@ -564,10 +635,14 @@ function closeCheckoutModal() {
     if (modal) modal.classList.add('hidden');
 }
 
-function submitOrder(e) {
+async function submitOrder(e) {
     e.preventDefault();
     const form = document.getElementById('checkout-form');
     if (!form) return;
+
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const allowed = await ensureAuthenticatedForOrder('place an order', submitBtn);
+    if (!allowed) return;
 
     const data = {
         customerName: form.customerName.value.trim(),
@@ -699,8 +774,12 @@ function initCustomPizzaBuilder() {
 
     if (form) {
         form.addEventListener('change', recalculateCustomPizzaPrice);
-        form.addEventListener('submit', (e) => {
+        form.addEventListener('submit', async (e) => {
             e.preventDefault();
+            const submitBtn = form.querySelector('button[type="submit"]');
+            const allowed = await ensureAuthenticatedForOrder('order a custom pizza', submitBtn);
+            if (!allowed) return;
+
             const crust = form.crust.value;
             const base = form.base.value;
             const selectedIngredients = Array.from(form.querySelectorAll('input[name="ingredients"]:checked')).map(cb => cb.value);
@@ -792,11 +871,15 @@ function initAuthHeader() {
         logoutBtn.addEventListener('click', async () => {
             if (window.CoffeeGoAuth) await window.CoffeeGoAuth.logout();
             refreshHeader();
+    syncOrderAuthUI();
             showToast('You have been signed out.');
         });
     }
 
-    window.addEventListener('coffeego:auth-changed', refreshHeader);
+    window.addEventListener('coffeego:auth-changed', () => {
+        refreshHeader();
+        syncOrderAuthUI();
+    });
 
     document.addEventListener('click', (e) => {
         if (userMenu && !userMenu.classList.contains('hidden')) {
@@ -808,6 +891,7 @@ function initAuthHeader() {
     });
 
     refreshHeader();
+    syncOrderAuthUI();
 }
 
 function initSmoothScroll() {

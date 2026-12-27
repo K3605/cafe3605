@@ -407,7 +407,7 @@
     </main>
 
     <script type="module">
-        import { CoffeeGoAuth as auth } from '/js/auth.js?v=3';
+        import { CoffeeGoAuth as auth } from '/js/auth.js?v=4';
 
         const els = {
             heading: document.getElementById('auth-heading'),
@@ -467,6 +467,14 @@
             strengthLabel: document.getElementById('strength-label'),
             savePasswordBtn: document.getElementById('save-password-btn')
         };
+
+        function getSafeRedirectTarget() {
+            const raw = new URLSearchParams(window.location.search).get('redirect') || '';
+            if (raw && raw.startsWith('/') && !raw.startsWith('//') && !raw.startsWith('/\\')) {
+                return raw;
+            }
+            return '/';
+        }
 
         let mode = new URLSearchParams(window.location.search).get('mode') === 'signup' ? 'signup' : 'login'; // 'login' | 'signup' | 'reset'
         let channel = 'email'; // 'email' | 'phone'
@@ -782,7 +790,7 @@
                 return;
             }
             showSuccess('Signed in directly! Redirecting to menu...');
-            setTimeout(() => { window.location.href = '/'; }, 600);
+            setTimeout(() => { window.location.href = getSafeRedirectTarget(); }, 600);
         });
 
         // 2. EMAIL SIGN UP / EMAIL PASSWORD RESET
@@ -941,7 +949,7 @@
                     ? 'Password updated! Next time log in directly with your phone and password.'
                     : 'Account ready! Next time log in directly with your phone and password.'
             );
-            setTimeout(() => { window.location.href = '/'; }, 800);
+            setTimeout(() => { window.location.href = getSafeRedirectTarget(); }, 800);
         });
 
         // Sync UI whenever Firebase auth state changes
