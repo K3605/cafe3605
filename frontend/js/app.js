@@ -1,26 +1,71 @@
-// Coffee Go - Interactive Full-Stack Client (INR ₹ Pricing)
+// Coffee Go - Static Client-Side Web App (INR ₹ Pricing, Browser-Only State)
 document.addEventListener('DOMContentLoaded', () => {
+    initDailyZoneMenu();
     initCart();
     initNewsletter();
     initCustomPizzaBuilder();
-    initDailyZoneMenu();
     initSmoothScroll();
 });
 
-// State
-let cartState = {
-    items: [],
-    subtotal: 0.0,
-    discount: 0.0,
-    deliveryFee: 0.0,
-    total: 0.0,
-    discountCode: null,
-    totalItemCount: 0
-};
+const CART_STORAGE_KEY = 'coffeego_cart_v1';
+const SUBSCRIBERS_STORAGE_KEY = 'coffeego_subscribers_v1';
+const VALID_COUPON_CODE = 'COFFEEGO10';
+const COUPON_DISCOUNT_RATE = 0.10;
 
+// State
+let cartState = createEmptyCart();
 let allMenuItems = [];
 let activeCategory = 'ALL';
 let activeSearchTerm = '';
+
+function createEmptyCart() {
+    return {
+        items: [],
+        subtotal: 0.0,
+        discount: 0.0,
+        deliveryFee: 0.0,
+        total: 0.0,
+        discountCode: null,
+        totalItemCount: 0
+    };
+}
+
+function roundMoney(value) {
+    return Math.round(value * 100) / 100;
+}
+
+function generateId(prefix = 'item') {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+    }
+    return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
+}
+
+function escapeHtmlAttr(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+function safeReadStorage(key, fallback) {
+    try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+    } catch (err) {
+        return fallback;
+    }
+}
+
+function safeWriteStorage(key, value) {
+    try {
+        localStorage.setItem(key, JSON.stringify(value));
+    } catch (err) {
+        // Ignore storage quota or privacy-mode errors
+    }
+}
 
 // Toast notification helper
 function showToast(message, type = 'success') {
@@ -33,7 +78,7 @@ function showToast(message, type = 'success') {
     toast.className = `fixed bottom-6 right-6 ${bgColor} text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-3 z-50 transform translate-y-0 opacity-100 transition-all duration-300`;
     toast.innerHTML = `
         <span class="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center font-bold text-sm">${icon}</span>
-        <span class="font-medium text-sm">${message}</span>
+        <span class="font-medium text-sm">${escapeHtmlAttr(message)}</span>
     `;
 
     clearTimeout(window.toastTimer);
@@ -42,9 +87,53 @@ function showToast(message, type = 'success') {
     }, 3500);
 }
 
-// ---------------- CART MANAGEMENT ----------------
+// ---------------- CART MANAGEMENT (CLIENT-SIDE + LOCALSTORAGE) ----------------
+function recalculateCart() {
+    if (!Array.isArray(cartState.items)) {
+        cartState.items = [];
+    }
+
+    let sum = 0.0;
+    let count = 0;
+    for (const item of cartState.items) {
+        const qty = Math.max(0, Number(item.quantity) || 0);
+        const unitPrice = Number(item.unitPrice) || 0;
+        item.quantity = qty;
+        item.unitPrice = unitPrice;
+        item.totalPrice = roundMoney(unitPrice * qty);
+        sum += item.totalPrice;
+        count += qty;
+    }
+
+    cartState.subtotal = roundMoney(sum);
+    cartState.totalItemCount = count;
+
+    if (cartState.discountCode && cartState.discountCode.trim().toUpperCase() === VALID_COUPON_CODE) {
+        cartState.discount = roundMoney(cartState.subtotal * COUPON_DISCOUNT_RATE);
+    } else {
+        cartState.discount = 0.0;
+    }
+
+    const delivery = cartState.items.length === 0 ? 0.0 : (Number(cartState.deliveryFee) || 0.0);
+    cartState.total = Math.max(0.0, roundMoney(cartState.subtotal - cartState.discount + delivery));
+
+    safeWriteStorage(CART_STORAGE_KEY, cartState);
+    return cartState;
+}
+
+function loadCartFromStorage() {
+    const saved = safeReadStorage(CART_STORAGE_KEY, null);
+    if (saved && Array.isArray(saved.items)) {
+        cartState = { ...createEmptyCart(), ...saved };
+    } else {
+        cartState = createEmptyCart();
+    }
+    recalculateCart();
+    updateCartUI();
+}
+
 function initCart() {
-    fetchCart();
+    loadCartFromStorage();
 
     const cartBtn = document.getElementById('header-cart-btn');
     const closeCartBtn = document.getElementById('close-cart-btn');
@@ -101,85 +190,92 @@ function toggleCartDrawer() {
     }
 }
 
-async function fetchCart() {
-    try {
-        const res = await fetch('/api/cart');
-        if (res.ok) {
-            cartState = await res.json();
-            updateCartUI();
+function findMenuItemById(menuItemId) {
+    return allMenuItems.find(item => item.id === menuItemId) || null;
+}
+
+function resolveItemPrice(item, size) {
+    let unitPrice = Number(item.price) || 0;
+    if (size && item.sizePrices && typeof item.sizePrices === 'object') {
+        const match = Object.entries(item.sizePrices).find(
+            ([key]) => key.toLowerCase() === String(size).toLowerCase()
+        );
+        if (match) {
+            unitPrice = Number(match[1]) || unitPrice;
         }
-    } catch (err) {
-        console.error('Error fetching cart:', err);
+    }
+    return unitPrice;
+}
+
+function addToCart(menuItemId, itemName = 'Item', size = 'Regular') {
+    const item = findMenuItemById(menuItemId);
+    if (!item) {
+        showToast('Item not found in menu', 'error');
+        return;
+    }
+
+    const finalSize = size || 'Regular';
+    const unitPrice = resolveItemPrice(item, finalSize);
+    const existing = cartState.items.find(
+        ci => ci.menuItemId === menuItemId && String(ci.size || '').toLowerCase() === finalSize.toLowerCase()
+    );
+
+    if (existing) {
+        existing.quantity += 1;
+    } else {
+        cartState.items.push({
+            id: generateId('ci'),
+            menuItemId: item.id,
+            name: item.name,
+            unitPrice,
+            quantity: 1,
+            size: finalSize,
+            imageUrl: item.imageUrl || '/images/hero_pizza.jpg',
+            customizations: [],
+            totalPrice: unitPrice
+        });
+    }
+
+    recalculateCart();
+    updateCartUI();
+    showToast(`${item.name || itemName} (${finalSize}) added to your order!`);
+}
+
+function updateQuantity(cartItemId, qty) {
+    if (qty <= 0) {
+        removeItem(cartItemId);
+        return;
+    }
+    const target = cartState.items.find(ci => ci.id === cartItemId);
+    if (target) {
+        target.quantity = qty;
+        recalculateCart();
+        updateCartUI();
     }
 }
 
-async function addToCart(menuItemId, itemName = 'Item', size = 'Regular') {
-    try {
-        const res = await fetch('/api/cart/add', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ menuItemId, quantity: 1, size })
-        });
-        if (res.ok) {
-            cartState = await res.json();
-            updateCartUI();
-            showToast(`${itemName} (${size}) added to your order!`);
-        }
-    } catch (err) {
-        showToast('Unable to add item to cart', 'error');
+function removeItem(cartItemId) {
+    cartState.items = cartState.items.filter(ci => ci.id !== cartItemId);
+    recalculateCart();
+    updateCartUI();
+    showToast('Item removed from order');
+}
+
+function applyCoupon(code) {
+    cartState.discountCode = code.trim();
+    recalculateCart();
+    updateCartUI();
+    if (cartState.discount > 0) {
+        showToast(`10% discount applied! You saved ₹${cartState.discount.toFixed(2)}`);
+    } else {
+        showToast(`Invalid coupon code. Try ${VALID_COUPON_CODE}`, 'error');
     }
 }
 
-async function updateQuantity(cartItemId, qty) {
-    try {
-        const res = await fetch(`/api/cart/item/${cartItemId}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ quantity: qty })
-        });
-        if (res.ok) {
-            cartState = await res.json();
-            updateCartUI();
-        }
-    } catch (err) {
-        console.error('Error updating cart item quantity:', err);
-    }
-}
-
-async function removeItem(cartItemId) {
-    try {
-        const res = await fetch(`/api/cart/item/${cartItemId}`, {
-            method: 'DELETE'
-        });
-        if (res.ok) {
-            cartState = await res.json();
-            updateCartUI();
-            showToast('Item removed from order');
-        }
-    } catch (err) {
-        console.error('Error removing item:', err);
-    }
-}
-
-async function applyCoupon(code) {
-    try {
-        const res = await fetch('/api/cart/coupon', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ code })
-        });
-        if (res.ok) {
-            cartState = await res.json();
-            updateCartUI();
-            if (cartState.discount > 0) {
-                showToast(`10% discount applied! You saved ₹${cartState.discount.toFixed(2)}`);
-            } else {
-                showToast('Invalid coupon code. Try COFFEEGO10', 'error');
-            }
-        }
-    } catch (err) {
-        showToast('Could not validate coupon', 'error');
-    }
+function clearCart() {
+    cartState = createEmptyCart();
+    recalculateCart();
+    updateCartUI();
 }
 
 function updateCartUI() {
@@ -206,24 +302,32 @@ function updateCartUI() {
     if (emptyState) emptyState.classList.add('hidden');
     if (cartFooter) cartFooter.classList.remove('hidden');
 
-    cartItemsList.innerHTML = cartState.items.map(item => `
+    cartItemsList.innerHTML = cartState.items.map(item => {
+        const safeId = escapeHtmlAttr(item.id);
+        const safeName = escapeHtmlAttr(item.name);
+        const safeSize = escapeHtmlAttr(item.size);
+        const safeImg = escapeHtmlAttr(item.imageUrl ? item.imageUrl + '?v=6' : '/images/hero_pizza.jpg');
+        const customText = Array.isArray(item.customizations) && item.customizations.length > 0
+            ? escapeHtmlAttr(item.customizations.join(' · '))
+            : '';
+
+        return `
         <div class="flex items-center gap-4 bg-stone-50 p-3 rounded-2xl border border-stone-200">
-            <img src="${item.imageUrl ? item.imageUrl + '?v=6' : '/images/hero_pizza.jpg'}" alt="${item.name}" class="w-16 h-16 object-cover rounded-xl shadow-sm" />
+            <img src="${safeImg}" alt="${safeName}" class="w-16 h-16 object-cover rounded-xl shadow-sm" />
             <div class="flex-1 min-w-0">
-                <h4 class="font-bold text-stone-900 text-sm truncate">${item.name}</h4>
-                <p class="text-xs text-stone-500 font-medium">${item.size} · ₹${item.unitPrice.toFixed(2)}</p>
-                ${item.customizations && item.customizations.length > 0 ? `
-                    <p class="text-[10px] text-amber-700 truncate mt-0.5">${item.customizations.join(' · ')}</p>
-                ` : ''}
+                <h4 class="font-bold text-stone-900 text-sm truncate">${safeName}</h4>
+                <p class="text-xs text-stone-500 font-medium">${safeSize} · ₹${Number(item.unitPrice).toFixed(2)}</p>
+                ${customText ? `<p class="text-[10px] text-amber-700 truncate mt-0.5">${customText}</p>` : ''}
             </div>
             <div class="flex items-center gap-2">
-                <button onclick="updateQuantity('${item.id}', ${item.quantity - 1})" class="w-7 h-7 rounded-full bg-stone-200 hover:bg-stone-300 text-stone-800 flex items-center justify-center font-bold text-sm">-</button>
+                <button type="button" data-cart-id="${safeId}" data-next-qty="${item.quantity - 1}" onclick="updateQuantity(this.dataset.cartId, Number(this.dataset.nextQty))" class="w-7 h-7 rounded-full bg-stone-200 hover:bg-stone-300 text-stone-800 flex items-center justify-center font-bold text-sm">-</button>
                 <span class="text-sm font-bold w-4 text-center">${item.quantity}</span>
-                <button onclick="updateQuantity('${item.id}', ${item.quantity + 1})" class="w-7 h-7 rounded-full bg-[#F5A623] hover:bg-[#E09419] text-stone-950 flex items-center justify-center font-bold text-sm">+</button>
-                <button onclick="removeItem('${item.id}')" class="text-stone-400 hover:text-red-500 ml-1 text-xs">✕</button>
+                <button type="button" data-cart-id="${safeId}" data-next-qty="${item.quantity + 1}" onclick="updateQuantity(this.dataset.cartId, Number(this.dataset.nextQty))" class="w-7 h-7 rounded-full bg-[#F5A623] hover:bg-[#E09419] text-stone-950 flex items-center justify-center font-bold text-sm">+</button>
+                <button type="button" data-cart-id="${safeId}" onclick="removeItem(this.dataset.cartId)" class="text-stone-400 hover:text-red-500 ml-1 text-xs">✕</button>
             </div>
         </div>
-    `).join('');
+    `;
+    }).join('');
 
     // Summary calculations in INR (₹)
     const subtotalEl = document.getElementById('cart-subtotal');
@@ -241,45 +345,27 @@ function updateCartUI() {
 }
 
 // ---------------- DAILY ZONE MENU & CATEGORY FILTERING ----------------
-function escapeHtmlAttr(value) {
-    return String(value || '')
-        .replace(/&/g, '&amp;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-}
-
-async function fetchMenuData(url) {
-    const res = await fetch(url);
-    if (!res.ok) {
-        throw new Error(`HTTP ${res.status} from ${url}`);
+async function loadMenuItems() {
+    if (Array.isArray(window.COFFEEGO_MENU_ITEMS) && window.COFFEEGO_MENU_ITEMS.length > 0) {
+        return window.COFFEEGO_MENU_ITEMS;
     }
-    const contentType = res.headers.get('content-type') || '';
-    if (!contentType.includes('application/json')) {
-        throw new Error(`Non-JSON response from ${url}`);
+
+    const res = await fetch('/data/menu.json');
+    if (!res.ok) {
+        throw new Error(`HTTP ${res.status} loading /data/menu.json`);
     }
     const data = await res.json();
     if (!Array.isArray(data)) {
-        throw new Error(`Unexpected menu payload from ${url}`);
+        throw new Error('Unexpected menu JSON payload');
     }
     return data;
 }
 
-async function loadMenuItems() {
-    try {
-        return await fetchMenuData('/api/menu');
-    } catch (apiErr) {
-        console.warn('Backend /api/menu unavailable, falling back to static /data/menu.json:', apiErr.message);
-        return await fetchMenuData('/data/menu.json');
-    }
-}
-
 async function initDailyZoneMenu() {
-    // Bind category button filters before async fetch so UI responds immediately
     const catButtons = document.querySelectorAll('.category-card');
     const searchInput = document.getElementById('menu-search-input');
 
+    // Bind category button filters immediately so UI stays responsive
     catButtons.forEach(btn => {
         btn.addEventListener('click', () => {
             catButtons.forEach(b => {
@@ -303,10 +389,17 @@ async function initDailyZoneMenu() {
         });
     }
 
+    // Load synchronously from menu-data.js (zero backend required)
+    if (Array.isArray(window.COFFEEGO_MENU_ITEMS) && window.COFFEEGO_MENU_ITEMS.length > 0) {
+        allMenuItems = window.COFFEEGO_MENU_ITEMS;
+        renderDailyZoneItems(activeSearchTerm);
+        return;
+    }
+
     try {
         allMenuItems = await loadMenuItems();
     } catch (err) {
-        console.error('Failed to load menu items from API and static fallback:', err);
+        console.error('Failed to load static menu items:', err);
         allMenuItems = [];
         showToast('Unable to load menu items right now.', 'error');
     }
@@ -352,6 +445,7 @@ function renderDailyZoneItems(searchTerm = activeSearchTerm) {
         const safeCategory = escapeHtmlAttr(item.category);
         const safeDescription = escapeHtmlAttr(item.description);
         const safeBadge = escapeHtmlAttr(item.badge);
+        const safeImg = escapeHtmlAttr(item.imageUrl ? item.imageUrl + '?v=6' : '/images/hero_pizza.jpg');
         const hasSizes = item.sizePrices && Object.keys(item.sizePrices).length > 0;
         const sizeOptionsHtml = hasSizes ? `
             <div class="mt-2 mb-3 flex items-center justify-center gap-1.5 flex-wrap">
@@ -370,7 +464,7 @@ function renderDailyZoneItems(searchTerm = activeSearchTerm) {
             <div class="bg-white rounded-3xl p-5 border border-stone-200/80 shadow-md hover:shadow-xl transition-all duration-300 flex flex-col justify-between group transform hover:-translate-y-1" id="card-${safeId}">
                 <div>
                     <div class="relative overflow-hidden rounded-2xl mb-4 h-40 bg-stone-100">
-                        <img src="${item.imageUrl ? item.imageUrl + '?v=6' : '/images/hero_pizza.jpg'}" alt="${safeName}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
+                        <img src="${safeImg}" alt="${safeName}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
                         <span class="absolute top-2.5 left-2.5 bg-black/60 backdrop-blur-xs text-white text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full tracking-wider">
                             ${safeCategory}
                         </span>
@@ -440,7 +534,7 @@ function handleCardAddToCart(itemId, itemName) {
     addToCart(itemId, itemName, selectedSize);
 }
 
-// ---------------- CHECKOUT MODAL ----------------
+// ---------------- CHECKOUT MODAL (CLIENT-SIDE ORDER CONFIRMATION) ----------------
 function openCheckoutModal() {
     if (!cartState.items || cartState.items.length === 0) {
         showToast('Your cart is empty!', 'error');
@@ -459,7 +553,7 @@ function closeCheckoutModal() {
     if (modal) modal.classList.add('hidden');
 }
 
-async function submitOrder(e) {
+function submitOrder(e) {
     e.preventDefault();
     const form = document.getElementById('checkout-form');
     if (!form) return;
@@ -477,24 +571,26 @@ async function submitOrder(e) {
         return;
     }
 
-    try {
-        const res = await fetch('/api/orders/checkout', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(data)
-        });
-        const result = await res.json();
-        if (res.ok && result.success) {
-            closeCheckoutModal();
-            toggleCartDrawer();
-            fetchCart();
-            openOrderSuccessModal(result);
-        } else {
-            showToast(result.message || 'Checkout failed', 'error');
-        }
-    } catch (err) {
-        showToast('Server communication error', 'error');
+    if (!cartState.items || cartState.items.length === 0) {
+        showToast('Your cart is empty!', 'error');
+        return;
     }
+
+    const orderId = 'CFG-' + (10000 + Math.floor(Math.random() * 90000));
+    const result = {
+        success: true,
+        orderId,
+        status: 'CONFIRMED',
+        total: cartState.total,
+        estimatedDeliveryMinutes: 30,
+        message: `Order #${orderId} placed successfully! Our courier is speeding to ${data.address} within our 30-minute guarantee!`
+    };
+
+    closeCheckoutModal();
+    toggleCartDrawer();
+    clearCart();
+    form.reset();
+    openOrderSuccessModal(result);
 }
 
 function openOrderSuccessModal(orderData) {
@@ -514,49 +610,44 @@ function closeOrderSuccessModal() {
     modal.classList.add('hidden');
 }
 
-// ---------------- NEWSLETTER SUBSCRIPTION ----------------
+// ---------------- NEWSLETTER SUBSCRIPTION (CLIENT-SIDE) ----------------
 function initNewsletter() {
     const form = document.getElementById('subscribe-form');
     if (form) {
-        form.addEventListener('submit', async (e) => {
+        form.addEventListener('submit', (e) => {
             e.preventDefault();
             const input = document.getElementById('subscribe-email');
-            const email = input ? input.value.trim() : '';
+            const email = input ? input.value.trim().toLowerCase() : '';
 
             if (!email || !email.includes('@')) {
                 showToast('Please enter a valid email address', 'error');
                 return;
             }
 
-            try {
-                const res = await fetch('/api/subscribe', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email })
-                });
-                const result = await res.json();
-                if (res.ok && result.success) {
-                    showToast(result.message);
-                    input.value = '';
-                    const couponInput = document.getElementById('coupon-input');
-                    if (couponInput) couponInput.value = result.promoCode;
-                } else {
-                    showToast(result.message || 'Could not subscribe', 'error');
-                }
-            } catch (err) {
-                showToast('Subscription server error', 'error');
+            const subscribers = safeReadStorage(SUBSCRIBERS_STORAGE_KEY, []);
+            const list = Array.isArray(subscribers) ? subscribers : [];
+            if (list.includes(email)) {
+                showToast(`You are already subscribed! Use your discount code ${VALID_COUPON_CODE} for 10% off.`);
+            } else {
+                list.push(email);
+                safeWriteStorage(SUBSCRIBERS_STORAGE_KEY, list);
+                showToast(`Welcome to Coffee Go! Your 10% discount coupon code is ${VALID_COUPON_CODE}.`);
             }
+
+            input.value = '';
+            const couponInput = document.getElementById('coupon-input');
+            if (couponInput) couponInput.value = VALID_COUPON_CODE;
         });
     }
 
     const footerForm = document.getElementById('footer-subscribe-form');
     if (footerForm) {
-        footerForm.addEventListener('submit', async (e) => {
+        footerForm.addEventListener('submit', (e) => {
             e.preventDefault();
             const input = document.getElementById('footer-subscribe-email');
             const email = input ? input.value.trim() : '';
             if (email && email.includes('@')) {
-                showToast('Thanks for subscribing! Use coupon COFFEEGO10 for 10% off.');
+                showToast(`Thanks for subscribing! Use coupon ${VALID_COUPON_CODE} for 10% off.`);
                 input.value = '';
             } else {
                 showToast('Please enter a valid email', 'error');
@@ -566,6 +657,18 @@ function initNewsletter() {
 }
 
 // ---------------- CUSTOM PIZZA BUILDER IN INR (₹) ----------------
+function calculateCustomPizzaPrice(crust, base, toppingsCount) {
+    let total = 80.00; // Base crust in INR (₹)
+    if (crust === 'Stuffed Crust' || crust === 'Deep Dish Pan') total += 30.00;
+    if (crust === 'Gluten Free') total += 40.00;
+
+    if (base === 'Basil Pesto') total += 25.00;
+    if (base === 'Creamy Garlic Parmesan' || base === 'Smoky BBQ') total += 20.00;
+
+    total += toppingsCount * 25.00;
+    return roundMoney(total);
+}
+
 function initCustomPizzaBuilder() {
     const triggerBtn = document.getElementById('open-pizza-builder-btn');
     const modal = document.getElementById('custom-pizza-modal');
@@ -585,7 +688,7 @@ function initCustomPizzaBuilder() {
 
     if (form) {
         form.addEventListener('change', recalculateCustomPizzaPrice);
-        form.addEventListener('submit', async (e) => {
+        form.addEventListener('submit', (e) => {
             e.preventDefault();
             const crust = form.crust.value;
             const base = form.base.value;
@@ -596,28 +699,31 @@ function initCustomPizzaBuilder() {
                 return;
             }
 
-            try {
-                const res = await fetch('/api/custom-pizza/build', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        crust,
-                        base,
-                        ingredients: selectedIngredients,
-                        size: form.size ? form.size.value : 'Medium'
-                    })
-                });
+            const size = form.size ? form.size.value : 'Medium';
+            const finalPrice = calculateCustomPizzaPrice(crust, base, selectedIngredients.length);
+            const details = [
+                `Crust: ${crust}`,
+                `Base: ${base}`,
+                `Toppings: ${selectedIngredients.join(', ')}`
+            ];
 
-                if (res.ok) {
-                    cartState = await res.json();
-                    updateCartUI();
-                    if (modal) modal.classList.add('hidden');
-                    toggleCartDrawer();
-                    showToast('Custom Pizza added to your order!');
-                }
-            } catch (err) {
-                showToast('Error creating custom pizza', 'error');
-            }
+            cartState.items.push({
+                id: generateId('cp'),
+                menuItemId: 'custom-pizza',
+                name: `Custom Pizza (${crust})`,
+                unitPrice: finalPrice,
+                quantity: 1,
+                size,
+                imageUrl: '/images/promo_custom_pizza.jpg',
+                customizations: details,
+                totalPrice: finalPrice
+            });
+
+            recalculateCart();
+            updateCartUI();
+            if (modal) modal.classList.add('hidden');
+            toggleCartDrawer();
+            showToast('Custom Pizza added to your order!');
         });
     }
 }
@@ -626,18 +732,10 @@ function recalculateCustomPizzaPrice() {
     const form = document.getElementById('custom-pizza-form');
     if (!form) return;
 
-    let total = 80.00; // Base crust in INR (₹)
     const crust = form.crust ? form.crust.value : 'Thin Crust';
-    if (crust === 'Stuffed Crust') total += 30.00;
-    if (crust === 'Gluten Free') total += 40.00;
-    if (crust === 'Deep Dish Pan') total += 30.00;
-
     const base = form.base ? form.base.value : 'Classic Tomato';
-    if (base === 'Basil Pesto') total += 25.00;
-    if (base === 'Creamy Garlic Parmesan' || base === 'Smoky BBQ') total += 20.00;
-
     const toppings = form.querySelectorAll('input[name="ingredients"]:checked').length;
-    total += toppings * 25.00;
+    const total = calculateCustomPizzaPrice(crust, base, toppings);
 
     const priceEl = document.getElementById('custom-pizza-live-price');
     if (priceEl) priceEl.textContent = `₹ ${total.toFixed(2)}`;
