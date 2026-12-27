@@ -290,13 +290,13 @@
                             </label>
                             <div class="flex gap-2">
                                 <select id="signup-country-code" aria-label="Country code"
-                                    class="px-3 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-bold text-[#3E2018] outline-none focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40">
+                                    class="w-20 shrink-0 px-2.5 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-bold text-[#3E2018] outline-none focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40">
                                     <option value="+91">+91</option>
                                     <option value="+1">+1</option>
                                     <option value="+44">+44</option>
                                 </select>
-                                <input id="signup-phone" type="tel" inputmode="numeric" maxlength="10" placeholder="9799450432"
-                                    class="flex-1 px-4 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-semibold tracking-wider text-[#3E2018] placeholder-stone-400 outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
+                                <input id="signup-phone" type="tel" inputmode="numeric" maxlength="15" placeholder="9799450432"
+                                    class="flex-1 min-w-0 px-4 py-3 rounded-xl bg-[#F4EFEA]/70 border border-stone-300 text-sm font-semibold tracking-wider text-[#3E2018] placeholder-stone-400 outline-none transition focus:bg-white focus:border-[#F5A623] focus:ring-2 focus:ring-[#F5A623]/40" />
                             </div>
                             <p class="text-[11px] text-stone-500 font-medium mt-1.5">
                                 Firebase will send a real 6-digit SMS OTP. After verifying, you&apos;ll set a password for direct logins.
@@ -407,7 +407,7 @@
     </main>
 
     <script type="module">
-        import { CoffeeGoAuth as auth } from '/js/auth.js?v=2';
+        import { CoffeeGoAuth as auth } from '/js/auth.js?v=3';
 
         const els = {
             heading: document.getElementById('auth-heading'),
@@ -660,7 +660,7 @@
         // Auto-show country code selector when typing digits in Log In field
         els.loginIdentifier.addEventListener('input', () => {
             const v = els.loginIdentifier.value.trim();
-            els.loginCountryCode.classList.toggle('hidden', !(/^\d+$/.test(v) && v.length > 0));
+            els.loginCountryCode.classList.toggle('hidden', !(/^[\d\s-]+$/.test(v) && v.replace(/\D/g, '').length > 0));
         });
 
         // Tabs & navigation

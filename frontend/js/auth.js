@@ -105,16 +105,40 @@ function normalizeEmail(raw) {
 }
 
 function normalizePhone(raw, countryCode = '+91') {
-    const digits = String(raw || '').replace(/\D/g, '');
-    if (digits.length !== 10) {
+    const trimmed = String(raw || '').trim();
+    const digits = trimmed.replace(/\D/g, '');
+    const cc = String(countryCode || '+91').trim();
+    const ccDigits = cc.replace(/\D/g, '');
+
+    if (trimmed.startsWith('+') && digits.length >= 11 && digits.length <= 15) {
+        const localDigits = ccDigits && digits.startsWith(ccDigits)
+            ? digits.slice(ccDigits.length)
+            : digits.slice(-10);
+        return {
+            type: 'phone',
+            key: `+${digits}`,
+            display: `+${digits}`,
+            phoneDigits: localDigits,
+            countryCode: cc
+        };
+    }
+
+    let local = digits;
+    if (digits.length === 11 && digits.startsWith('0')) {
+        local = digits.slice(1);
+    } else if (ccDigits && digits.length === ccDigits.length + 10 && digits.startsWith(ccDigits)) {
+        local = digits.slice(ccDigits.length);
+    }
+
+    if (local.length !== 10) {
         return null;
     }
-    const cc = String(countryCode || '+91').trim();
+
     return {
         type: 'phone',
-        key: `${cc}${digits}`,
-        display: `${cc} ${digits}`,
-        phoneDigits: digits,
+        key: `${cc}${local}`,
+        display: `${cc} ${local}`,
+        phoneDigits: local,
         countryCode: cc
     };
 }
@@ -167,10 +191,17 @@ function formatFirebaseError(err) {
             return 'Please enter the 6-digit OTP sent to your phone.';
         case 'auth/too-many-requests':
             return 'Too many attempts. Please wait a few minutes before trying again.';
-        case 'auth/operation-not-allowed':
+        case 'auth/operation-not-allowed': {
+            const msg = String(err?.message || '').toLowerCase();
+            if (msg.includes('region') || msg.includes('sms unable to be sent')) {
+                return 'SMS is blocked for this country code (+91). Enable it in Firebase Console → Authentication → Settings → SMS region policy.';
+            }
             return 'This sign-in method is not enabled yet in Firebase Console (Authentication → Sign-in method).';
+        }
         case 'auth/unauthorized-domain':
             return 'This domain is not authorized yet in Firebase Console (Authentication → Settings → Authorized domains).';
+        case 'auth/internal-error':
+            return 'Firebase encountered an internal error. Verify this domain is added under Authentication → Settings → Authorized domains and Phone Auth SMS region policy allows your country.';
         case 'auth/billing-not-enabled':
             return 'Real SMS OTP requires the Blaze plan (or test phone numbers configured in Firebase Console).';
         case 'auth/quota-exceeded':

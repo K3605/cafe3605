@@ -24,9 +24,18 @@ const normalizeEmail = (raw) => {
 };
 
 const normalizePhone = (raw, countryCode = '+91') => {
-  const digits = String(raw || '').replace(/\D/g, '');
-  return digits.length === 10
-    ? { type: 'phone', key: `${countryCode}${digits}`, display: `${countryCode} ${digits}`, phoneDigits: digits, countryCode }
+  const trimmed = String(raw || '').trim();
+  const digits = trimmed.replace(/\D/g, '');
+  const ccDigits = String(countryCode || '+91').replace(/\D/g, '');
+  if (trimmed.startsWith('+') && digits.length >= 11 && digits.length <= 15) {
+    const localDigits = ccDigits && digits.startsWith(ccDigits) ? digits.slice(ccDigits.length) : digits.slice(-10);
+    return { type: 'phone', key: `+${digits}`, display: `+${digits}`, phoneDigits: localDigits, countryCode };
+  }
+  let local = digits;
+  if (digits.length === 11 && digits.startsWith('0')) local = digits.slice(1);
+  else if (ccDigits && digits.length === ccDigits.length + 10 && digits.startsWith(ccDigits)) local = digits.slice(ccDigits.length);
+  return local.length === 10
+    ? { type: 'phone', key: `${countryCode}${local}`, display: `${countryCode} ${local}`, phoneDigits: local, countryCode }
     : null;
 };
 
@@ -51,8 +60,13 @@ const formatFirebaseError = (err) => {
       return 'OTP code expired. Please resend a new code.';
     case 'auth/too-many-requests':
       return 'Too many attempts. Please wait a few minutes.';
-    case 'auth/operation-not-allowed':
+    case 'auth/operation-not-allowed': {
+      const msg = String(err?.message || '').toLowerCase();
+      if (msg.includes('region') || msg.includes('sms unable to be sent')) {
+        return 'SMS is blocked for this country code (+91). Enable it in Firebase Console → Authentication → Settings → SMS region policy.';
+      }
       return 'Enable this sign-in provider in Firebase Console (Authentication → Sign-in method).';
+    }
     case 'auth/unauthorized-domain':
       return 'Add this domain in Firebase Console (Authentication → Settings → Authorized domains).';
     case 'auth/billing-not-enabled':
