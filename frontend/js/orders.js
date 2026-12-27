@@ -100,8 +100,8 @@ async function saveOrder(orderData) {
             deliveryFee: Number(orderData.deliveryFee) || 0,
             total: Number(orderData.total) || 0,
             estimatedDeliveryMinutes: Number(orderData.estimatedDeliveryMinutes) || 30,
-            createdAt: serverTimestamp(),
-            createdAtIso: new Date().toISOString()
+        createdAt: serverTimestamp(),
+        createdAtIso: new Date().toISOString()
         };
 
         const ref = await addDoc(collection(db, ORDERS_COLLECTION), payload);
@@ -140,13 +140,20 @@ async function fetchOrders() {
 }
 
 function subscribeOrders(onUpdate, onError) {
-    const q = query(collection(db, ORDERS_COLLECTION), orderBy('createdAt', 'desc'));
+    // Listen to the entire orders collection and sort client-side by createdAtMs (desc)
+    // so new orders with pending serverTimestamp() and older docs missing createdAt
+    // both appear immediately in real time without needing an index or page refresh.
+    const colRef = collection(db, ORDERS_COLLECTION);
     return onSnapshot(
-        q,
+        colRef,
         (snapshot) => {
             const orders = snapshot.docs.map(normalizeOrderDoc);
             orders.sort((a, b) => b.createdAtMs - a.createdAtMs);
-            onUpdate(orders);
+            const newDocIds = snapshot
+                .docChanges()
+                .filter((change) => change.type === 'added')
+                .map((change) => change.doc.id);
+            onUpdate(orders, { newDocIds, fromCache: snapshot.metadata.fromCache });
         },
         (err) => {
             if (onError) {

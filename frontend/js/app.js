@@ -674,18 +674,31 @@ async function submitOrder(e) {
     }
 
     const session = window.CoffeeGoAuth ? window.CoffeeGoAuth.getSession() : null;
+    const fbUser = window.CoffeeGoAuth && typeof window.CoffeeGoAuth.getCurrentUser === 'function'
+        ? window.CoffeeGoAuth.getCurrentUser()
+        : null;
+    const rawEmail = session?.email || (fbUser?.email && !fbUser.email.endsWith('@phone.coffeego.app') ? fbUser.email : '');
     const orderId = 'CFG-' + (10000 + Math.floor(Math.random() * 90000));
     const orderPayload = {
         orderId,
         status: 'CONFIRMED',
-        userId: session?.uid || '',
+        userId: fbUser?.uid || session?.uid || '',
         customerName: data.customerName,
-        email: session?.email || '',
-        phone: data.phone || session?.phone || '',
+        email: rawEmail,
+        phone: data.phone || fbUser?.phoneNumber || session?.phone || '',
         address: data.address,
         paymentMethod: data.paymentMethod,
         notes: data.notes,
-        items: cartState.items.map(item => ({ ...item })),
+        items: cartState.items.map(item => ({
+            menuItemId: item.menuItemId || '',
+            name: item.name || 'Item',
+            size: item.size || 'Regular',
+            quantity: Number(item.quantity) || 1,
+            unitPrice: Number(item.unitPrice) || 0,
+            totalPrice: Number(item.totalPrice) || (Number(item.unitPrice) || 0) * (Number(item.quantity) || 1),
+            imageUrl: item.imageUrl || '',
+            customizations: Array.isArray(item.customizations) ? item.customizations : []
+        })),
         subtotal: cartState.subtotal,
         discount: cartState.discount,
         discountCode: cartState.discountCode || '',

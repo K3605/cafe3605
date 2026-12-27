@@ -141,7 +141,7 @@
 
     <script type="module">
         import { CoffeeGoAuth as auth } from '/js/auth.js?v=4';
-        import { CoffeeGoOrders as ordersApi, ORDER_STATUSES } from '/js/orders.js?v=1';
+        import { CoffeeGoOrders as ordersApi, ORDER_STATUSES } from '/js/orders.js?v=2';
 
         const els = {
             authGate: document.getElementById('auth-gate'),
@@ -167,6 +167,10 @@
         let activeStatus = 'ALL';
         let searchTerm = '';
         let unsubscribe = null;
+        let listeningForUid = null;
+        let hasInitialSnapshot = false;
+        let knownOrderIds = new Set();
+        let highlightedOrderIds = new Set();
 
         function esc(value) {
             return String(value ?? '')
@@ -300,12 +304,14 @@
                     `<option value="${st}" ${order.status === st ? 'selected' : ''}>${statusLabel(st)}</option>`
                 ).join('');
 
+                const isNew = highlightedOrderIds.has(order.docId);
                 return `
-                    <article class="bg-white rounded-3xl shadow-md border border-stone-200/80 overflow-hidden">
+                    <article class="bg-white rounded-3xl shadow-md overflow-hidden transition-all duration-300 ${isNew ? 'ring-2 ring-[#F5A623] border border-[#F5A623]' : 'border border-stone-200/80'}">
                         <!-- Card Top Bar -->
                         <div class="bg-[#F4EFEA] px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-200/80">
                             <div class="flex flex-wrap items-center gap-2.5">
                                 <span class="font-display text-xl text-[#B33012] tracking-wide">${esc(order.orderId)}</span>
+                                ${isNew ? `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-[#F5A623] text-[#3E2018]">NEW</span>` : ''}
                                 <span class="px-3 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider border ${statusBadgeClasses(order.status)}">
                                     ${esc(statusLabel(order.status))}
                                 </span>
@@ -409,22 +415,48 @@
             });
         }
 
-        function startListening() {
+        function startListening(uid) {
+            if (unsubscribe && listeningForUid === uid) return;
             if (unsubscribe) {
                 unsubscribe();
                 unsubscribe = null;
             }
+            listeningForUid = uid;
+            hasInitialSnapshot = false;
+            knownOrderIds = new Set();
+            highlightedOrderIds = new Set();
             els.error.classList.add('hidden');
             els.loading.classList.remove('hidden');
             setLiveStatus('connecting', 'Syncing...');
 
             unsubscribe = ordersApi.subscribeOrders(
-                (orders) => {
+                (orders, meta = {}) => {
+                    const arrivedIds = [];
+                    if (hasInitialSnapshot) {
+                        for (const o of orders) {
+                            if (!knownOrderIds.has(o.docId)) {
+                                arrivedIds.push(o);
+                                highlightedOrderIds.add(o.docId);
+                                setTimeout(() => {
+                                    highlightedOrderIds.delete(o.docId);
+                                    renderOrders();
+                                }, 8000);
+                            }
+                        }
+                    }
+
+                    hasInitialSnapshot = true;
+                    knownOrderIds = new Set(orders.map((o) => o.docId));
                     allOrders = orders;
                     els.loading.classList.add('hidden');
                     els.error.classList.add('hidden');
-                    setLiveStatus('live', 'Live Sync');
+                    setLiveStatus('live', meta.fromCache ? 'Syncing...' : 'Live Sync');
                     renderOrders();
+
+                    if (arrivedIds.length > 0) {
+                        const newest = arrivedIds[0];
+                        showToast(`New order ${newest.orderId} from ${newest.customerName}!`);
+                    }
                 },
                 (message) => {
                     els.loading.classList.add('hidden');
@@ -483,16 +515,18 @@
         });
 
         function applyAuthState() {
-            if (auth.isAuthenticated()) {
+            const user = auth.getCurrentUser ? auth.getCurrentUser() : null;
+            if (auth.isAuthenticated() && user) {
                 els.authGate.classList.add('hidden');
                 els.dashboard.classList.remove('hidden');
                 els.logoutBtn.classList.remove('hidden');
-                startListening();
+                startListening(user.uid);
             } else {
                 if (unsubscribe) {
                     unsubscribe();
                     unsubscribe = null;
                 }
+                listeningForUid = null;
                 els.dashboard.classList.add('hidden');
                 els.logoutBtn.classList.add('hidden');
                 els.livePill.classList.add('hidden');
