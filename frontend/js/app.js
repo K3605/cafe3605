@@ -16,7 +16,7 @@ const COUPON_DISCOUNT_RATE = 0.10;
 // State
 let cartState = createEmptyCart();
 let allMenuItems = [];
-let activeCategory = 'ALL';
+let activeCategory = null;
 let activeSearchTerm = '';
 
 function createEmptyCart() {
@@ -479,11 +479,22 @@ function renderDailyZoneItems(searchTerm = activeSearchTerm) {
     const container = document.getElementById('daily-zone-items-grid');
     if (!container) return;
 
-    const normalizedCategory = (activeCategory || 'ALL').trim().toUpperCase();
+    const normalizedCategory = activeCategory ? activeCategory.trim().toUpperCase() : '';
     const normalizedSearch = (searchTerm || '').trim().toLowerCase();
 
+    // Do not display any items by default until the user selects a category (or actively searches)
+    if (!normalizedCategory && !normalizedSearch) {
+        container.innerHTML = `
+            <div class="col-span-full py-10 text-center text-stone-500">
+                <p class="font-display text-xl uppercase tracking-wide text-[#7F2417] mb-1">Select a Category</p>
+                <p class="text-xs font-medium">Click any category button above to view menu items.</p>
+            </div>
+        `;
+        return;
+    }
+
     let filtered = Array.isArray(allMenuItems) ? allMenuItems : [];
-    if (normalizedCategory !== 'ALL') {
+    if (normalizedCategory && normalizedCategory !== 'ALL') {
         filtered = filtered.filter(item =>
             (item.category || '').trim().toUpperCase() === normalizedCategory
         );
