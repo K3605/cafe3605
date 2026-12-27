@@ -10,7 +10,7 @@ import {
     serverTimestamp,
     updateDoc
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import { db } from './firebase-config.js';
+import { db } from './firebase-config.js?v=2';
 
 export const ORDERS_COLLECTION = 'orders';
 export const ORDER_STATUSES = [
@@ -20,20 +20,40 @@ export const ORDER_STATUSES = [
     'DELIVERED',
     'CANCELLED'
 ];
+const FIRESTORE_TIMEOUT_MS = 12000;
+
+function withTimeout(promise, ms = FIRESTORE_TIMEOUT_MS, timeoutMessage = 'Request timed out.') {
+    let timerId;
+    const timeoutPromise = new Promise((_, reject) => {
+        timerId = setTimeout(() => {
+            const err = new Error(timeoutMessage);
+            err.code = 'deadline-exceeded';
+            reject(err);
+        }, ms);
+    });
+    return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timerId));
+}
 
 function formatFirestoreError(err) {
     const code = err?.code || '';
+    const msg = String(err?.message || '');
     switch (code) {
+        case 'deadline-exceeded':
+            return 'Order timed out reaching Firestore. Make sure Cloud Firestore Database is enabled in Firebase Console and check your connection.';
         case 'permission-denied':
-            return 'Firestore permission denied. Check your Firestore Security Rules in Firebase Console (ensure authenticated users can create/read orders as intended).';
+            if (msg.toLowerCase().includes('service')) {
+                return 'Cloud Firestore API is disabled or blocked on project coffeego-bebb4. Enable Firestore Database in Firebase Console → Build → Firestore Database.';
+            }
+            return 'Firestore permission denied. Check your Firestore Security Rules in Firebase Console (allow authenticated users to create orders).';
+        case 'not-found':
         case 'failed-precondition':
-            return 'Firestore database is not fully initialized yet. Open Firebase Console → Build → Firestore Database and click "Create database".';
+            return 'Firestore database is not created yet. Open Firebase Console → Build → Firestore Database and click "Create database".';
         case 'unavailable':
             return 'Firestore is temporarily unreachable. Check your internet connection and try again.';
         case 'unauthenticated':
             return 'Please sign in with Firebase Authentication first.';
         default:
-            return err?.message || 'Unable to communicate with Firestore.';
+            return msg || 'Unable to communicate with Firestore.';
     }
 }
 
@@ -104,9 +124,14 @@ async function saveOrder(orderData) {
         createdAtIso: new Date().toISOString()
         };
 
-        const ref = await addDoc(collection(db, ORDERS_COLLECTION), payload);
+        const ref = await withTimeout(
+            addDoc(collection(db, ORDERS_COLLECTION), payload),
+            FIRESTORE_TIMEOUT_MS,
+            'Firestore write timed out.'
+        );
         return { ok: true, docId: ref.id, orderId: payload.orderId };
     } catch (err) {
+        console.error('[CoffeeGoOrders] saveOrder failed:', err);
         return {
             ok: false,
             code: err?.code || 'FIRESTORE_ERROR',
@@ -117,25 +142,21 @@ async function saveOrder(orderData) {
 
 async function fetchOrders() {
     try {
-        const q = query(collection(db, ORDERS_COLLECTION), orderBy('createdAt', 'desc'));
-        const snapshot = await getDocs(q);
+        const snapshot = await withTimeout(
+            getDocs(collection(db, ORDERS_COLLECTION)),
+            FIRESTORE_TIMEOUT_MS,
+            'Firestore read timed out.'
+        );
         const orders = snapshot.docs.map(normalizeOrderDoc);
         orders.sort((a, b) => b.createdAtMs - a.createdAtMs);
         return { ok: true, orders };
     } catch (err) {
-        // Fallback query without orderBy in case older documents lack createdAt
-        try {
-            const snapshot = await getDocs(collection(db, ORDERS_COLLECTION));
-            const orders = snapshot.docs.map(normalizeOrderDoc);
-            orders.sort((a, b) => b.createdAtMs - a.createdAtMs);
-            return { ok: true, orders };
-        } catch (fallbackErr) {
-            return {
-                ok: false,
-                code: fallbackErr?.code || err?.code || 'FIRESTORE_ERROR',
-                error: formatFirestoreError(fallbackErr || err)
-            };
-        }
+        console.error('[CoffeeGoOrders] fetchOrders failed:', err);
+        return {
+            ok: false,
+            code: err?.code || 'FIRESTORE_ERROR',
+            error: formatFirestoreError(err)
+        };
     }
 }
 
@@ -166,12 +187,17 @@ function subscribeOrders(onUpdate, onError) {
 async function updateOrderStatus(docId, status) {
     try {
         const ref = doc(db, ORDERS_COLLECTION, docId);
-        await updateDoc(ref, {
-            status,
-            updatedAt: serverTimestamp()
-        });
+        await withTimeout(
+            updateDoc(ref, {
+                status,
+                updatedAt: serverTimestamp()
+            }),
+            FIRESTORE_TIMEOUT_MS,
+            'Status update timed out.'
+        );
         return { ok: true };
     } catch (err) {
+        console.error('[CoffeeGoOrders] updateOrderStatus failed:', err);
         return {
             ok: false,
             code: err?.code || 'FIRESTORE_ERROR',

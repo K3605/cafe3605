@@ -13,7 +13,7 @@ import {
     updatePassword,
     updateProfile
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
-import { auth, isSyntheticPhoneEmail, phoneToSyntheticEmail } from './firebase-config.js';
+import { auth, isSyntheticPhoneEmail, phoneToSyntheticEmail } from './firebase-config.js?v=2';
 
 const SESSION_KEY = 'coffeego_session_v1';
 const ADMIN_EMAIL = 'sharmakishan90731@gmail.com';

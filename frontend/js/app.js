@@ -646,12 +646,27 @@ function closeCheckoutModal() {
     if (modal) modal.classList.add('hidden');
 }
 
+let isSubmittingOrder = false;
+
 async function submitOrder(e) {
     e.preventDefault();
+    if (isSubmittingOrder) return;
+
     const form = document.getElementById('checkout-form');
     if (!form) return;
 
     const submitBtn = form.querySelector('button[type="submit"]');
+    const originalLabel = submitBtn ? submitBtn.textContent.trim() || 'CONFIRM ORDER' : 'CONFIRM ORDER';
+
+    const resetSubmitBtn = () => {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.removeAttribute('aria-disabled');
+            submitBtn.classList.remove('opacity-60', 'cursor-not-allowed');
+            submitBtn.textContent = originalLabel;
+        }
+    };
+
     const allowed = await ensureAuthenticatedForOrder('place an order', submitBtn);
     if (!allowed) return;
 
@@ -673,90 +688,94 @@ async function submitOrder(e) {
         return;
     }
 
-    const session = window.CoffeeGoAuth ? window.CoffeeGoAuth.getSession() : null;
-    const fbUser = window.CoffeeGoAuth && typeof window.CoffeeGoAuth.getCurrentUser === 'function'
-        ? window.CoffeeGoAuth.getCurrentUser()
-        : null;
-    const rawEmail = session?.email || (fbUser?.email && !fbUser.email.endsWith('@phone.coffeego.app') ? fbUser.email : '');
-    const orderId = 'CFG-' + (10000 + Math.floor(Math.random() * 90000));
-    const orderPayload = {
-        orderId,
-        status: 'CONFIRMED',
-        userId: fbUser?.uid || session?.uid || '',
-        customerName: data.customerName,
-        email: rawEmail,
-        phone: data.phone || fbUser?.phoneNumber || session?.phone || '',
-        address: data.address,
-        paymentMethod: data.paymentMethod,
-        notes: data.notes,
-        items: cartState.items.map(item => ({
-            menuItemId: item.menuItemId || '',
-            name: item.name || 'Item',
-            size: item.size || 'Regular',
-            quantity: Number(item.quantity) || 1,
-            unitPrice: Number(item.unitPrice) || 0,
-            totalPrice: Number(item.totalPrice) || (Number(item.unitPrice) || 0) * (Number(item.quantity) || 1),
-            imageUrl: item.imageUrl || '',
-            customizations: Array.isArray(item.customizations) ? item.customizations : []
-        })),
-        subtotal: cartState.subtotal,
-        discount: cartState.discount,
-        discountCode: cartState.discountCode || '',
-        deliveryFee: cartState.deliveryFee || 0,
-        total: cartState.total,
-        estimatedDeliveryMinutes: 30
-    };
+    if (!window.CoffeeGoOrders || typeof window.CoffeeGoOrders.saveOrder !== 'function') {
+        showToast('Order service is still loading. Please try again in a moment.', 'error');
+        return;
+    }
 
-    const originalLabel = submitBtn ? submitBtn.textContent : 'CONFIRM ORDER';
+    isSubmittingOrder = true;
     if (submitBtn) {
         submitBtn.disabled = true;
         submitBtn.textContent = 'PLACING ORDER...';
     }
 
-    if (!window.CoffeeGoOrders || typeof window.CoffeeGoOrders.saveOrder !== 'function') {
-        if (submitBtn) {
-            submitBtn.disabled = false;
-            submitBtn.textContent = originalLabel;
+    try {
+        const session = window.CoffeeGoAuth ? window.CoffeeGoAuth.getSession() : null;
+        const fbUser = window.CoffeeGoAuth && typeof window.CoffeeGoAuth.getCurrentUser === 'function'
+            ? window.CoffeeGoAuth.getCurrentUser()
+            : null;
+        const rawEmail = session?.email || (fbUser?.email && !fbUser.email.endsWith('@phone.coffeego.app') ? fbUser.email : '');
+        const orderId = 'CFG-' + (10000 + Math.floor(Math.random() * 90000));
+        const orderPayload = {
+            orderId,
+            status: 'CONFIRMED',
+            userId: fbUser?.uid || session?.uid || '',
+            customerName: data.customerName,
+            email: rawEmail,
+            phone: data.phone || fbUser?.phoneNumber || session?.phone || '',
+            address: data.address,
+            paymentMethod: data.paymentMethod,
+            notes: data.notes,
+            items: cartState.items.map(item => ({
+                menuItemId: item.menuItemId || '',
+                name: item.name || 'Item',
+                size: item.size || 'Regular',
+                quantity: Number(item.quantity) || 1,
+                unitPrice: Number(item.unitPrice) || 0,
+                totalPrice: Number(item.totalPrice) || (Number(item.unitPrice) || 0) * (Number(item.quantity) || 1),
+                imageUrl: item.imageUrl || '',
+                customizations: Array.isArray(item.customizations) ? item.customizations : []
+            })),
+            subtotal: cartState.subtotal,
+            discount: cartState.discount,
+            discountCode: cartState.discountCode || '',
+            deliveryFee: cartState.deliveryFee || 0,
+            total: cartState.total,
+            estimatedDeliveryMinutes: 30
+        };
+
+        const saved = await window.CoffeeGoOrders.saveOrder(orderPayload);
+
+        if (!saved || !saved.ok) {
+            showToast(saved?.error || 'Could not save order to Firestore. Please try again.', 'error');
+            return;
         }
-        showToast('Order service is still loading. Please try again in a moment.', 'error');
-        return;
+
+        const result = {
+            success: true,
+            orderId,
+            docId: saved.docId,
+            status: 'CONFIRMED',
+            total: orderPayload.total,
+            estimatedDeliveryMinutes: 30,
+            message: `Order #${orderId} placed successfully! Our courier is speeding to ${data.address} within our 30-minute guarantee!`
+        };
+
+        closeCheckoutModal();
+        toggleCartDrawer();
+        clearCart();
+        form.reset();
+        openOrderSuccessModal(result);
+        showToast(`Order #${orderId} placed successfully!`);
+    } catch (err) {
+        console.error('[CoffeeGo] Order submission failed:', err);
+        showToast(err?.message || 'Unexpected error placing order. Please try again.', 'error');
+    } finally {
+        isSubmittingOrder = false;
+        resetSubmitBtn();
     }
-
-    const saved = await window.CoffeeGoOrders.saveOrder(orderPayload);
-    if (submitBtn) {
-        submitBtn.disabled = false;
-        submitBtn.textContent = originalLabel;
-    }
-
-    if (!saved.ok) {
-        showToast(saved.error || 'Could not save order to Firestore.', 'error');
-        return;
-    }
-
-    const result = {
-        success: true,
-        orderId,
-        docId: saved.docId,
-        status: 'CONFIRMED',
-        total: orderPayload.total,
-        estimatedDeliveryMinutes: 30,
-        message: `Order #${orderId} placed successfully! Our courier is speeding to ${data.address} within our 30-minute guarantee!`
-    };
-
-    closeCheckoutModal();
-    toggleCartDrawer();
-    clearCart();
-    form.reset();
-    openOrderSuccessModal(result);
 }
 
 function openOrderSuccessModal(orderData) {
     const modal = document.getElementById('order-success-modal');
     if (!modal) return;
 
-    document.getElementById('success-order-id').textContent = orderData.orderId;
-    document.getElementById('success-order-total').textContent = `₹ ${orderData.total.toFixed(2)}`;
-    document.getElementById('success-order-time').textContent = `${orderData.estimatedDeliveryMinutes} Minutes`;
+    const idEl = document.getElementById('success-order-id');
+    const totalEl = document.getElementById('success-order-total');
+    const timeEl = document.getElementById('success-order-time');
+    if (idEl) idEl.textContent = orderData.orderId;
+    if (totalEl) totalEl.textContent = `₹ ${Number(orderData.total || 0).toFixed(2)}`;
+    if (timeEl) timeEl.textContent = `${orderData.estimatedDeliveryMinutes || 30} Minutes`;
 
     modal.classList.remove('hidden');
 }
