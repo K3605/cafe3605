@@ -909,13 +909,23 @@ function initAuthHeader() {
     const userMenu = document.getElementById('nav-user-menu');
     const userName = document.getElementById('nav-user-name');
     const userId = document.getElementById('nav-user-id');
+    const adminLink = document.getElementById('nav-admin-orders-link');
     const logoutBtn = document.getElementById('nav-logout-btn');
     if (!userBtn) return;
 
     const getSession = () => (window.CoffeeGoAuth ? window.CoffeeGoAuth.getSession() : null);
+    const checkIsAdmin = () => Boolean(
+        window.CoffeeGoAuth &&
+        typeof window.CoffeeGoAuth.isAdmin === 'function' &&
+        window.CoffeeGoAuth.isAdmin()
+    );
 
     const refreshHeader = () => {
         const session = getSession();
+        const isAdminUser = checkIsAdmin();
+        if (adminLink) {
+            adminLink.classList.toggle('hidden', !isAdminUser);
+        }
         if (session) {
             if (userDot) userDot.classList.remove('hidden');
             userBtn.title = `Signed in as ${session.fullName || session.identifier}`;

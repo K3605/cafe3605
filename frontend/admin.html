@@ -53,13 +53,18 @@
                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                 </svg>
             </div>
-            <h1 class="font-display text-3xl uppercase text-[#7F2417] tracking-wide mb-2">Admin Sign-In Required</h1>
-            <p class="text-sm text-stone-500 font-medium mb-6">
-                Sign in with your Firebase account to view and manage customer orders from Firestore.
+            <h1 id="auth-gate-title" class="font-display text-3xl uppercase text-[#7F2417] tracking-wide mb-2">Admin Sign-In Required</h1>
+            <p id="auth-gate-message" class="text-sm text-stone-500 font-medium mb-6">
+                Sign in with your Firebase admin account to view and manage customer orders from Firestore.
             </p>
-            <a href="/login.html?redirect=%2Fadmin.html" class="inline-flex items-center justify-center px-8 py-3.5 rounded-full bg-[#F5A623] hover:bg-[#E09419] text-[#3E2018] font-extrabold text-sm uppercase tracking-wider shadow-lg transition">
-                Sign In with Firebase
-            </a>
+            <div class="flex flex-col sm:flex-row gap-3 justify-center">
+                <a id="auth-gate-login-link" href="/login.html?redirect=%2Fadmin.html" class="inline-flex items-center justify-center px-8 py-3.5 rounded-full bg-[#F5A623] hover:bg-[#E09419] text-[#3E2018] font-extrabold text-sm uppercase tracking-wider shadow-lg transition">
+                    Sign In with Firebase
+                </a>
+                <a id="auth-gate-home-link" href="/" class="hidden inline-flex items-center justify-center px-8 py-3.5 rounded-full bg-stone-100 hover:bg-stone-200 text-[#7F2417] font-extrabold text-sm uppercase tracking-wider transition">
+                    Back to Menu
+                </a>
+            </div>
         </section>
 
         <!-- DASHBOARD CONTENT -->
@@ -140,11 +145,15 @@
     <div id="toast" class="fixed bottom-6 right-6 opacity-0 pointer-events-none transform translate-y-8 transition-all duration-300 z-50"></div>
 
     <script type="module">
-        import { CoffeeGoAuth as auth } from '/js/auth.js?v=4';
+        import { CoffeeGoAuth as auth } from '/js/auth.js?v=5';
         import { CoffeeGoOrders as ordersApi, ORDER_STATUSES } from '/js/orders.js?v=2';
 
         const els = {
             authGate: document.getElementById('auth-gate'),
+            authGateTitle: document.getElementById('auth-gate-title'),
+            authGateMessage: document.getElementById('auth-gate-message'),
+            authGateLoginLink: document.getElementById('auth-gate-login-link'),
+            authGateHomeLink: document.getElementById('auth-gate-home-link'),
             dashboard: document.getElementById('dashboard-content'),
             logoutBtn: document.getElementById('admin-logout-btn'),
             livePill: document.getElementById('live-status-pill'),
@@ -516,11 +525,25 @@
 
         function applyAuthState() {
             const user = auth.getCurrentUser ? auth.getCurrentUser() : null;
-            if (auth.isAuthenticated() && user) {
+            if (auth.isAuthenticated() && user && auth.isAdmin()) {
                 els.authGate.classList.add('hidden');
                 els.dashboard.classList.remove('hidden');
                 els.logoutBtn.classList.remove('hidden');
                 startListening(user.uid);
+            } else if (auth.isAuthenticated() && user && !auth.isAdmin()) {
+                if (unsubscribe) {
+                    unsubscribe();
+                    unsubscribe = null;
+                }
+                listeningForUid = null;
+                els.dashboard.classList.add('hidden');
+                els.livePill.classList.add('hidden');
+                els.logoutBtn.classList.remove('hidden');
+                els.authGateTitle.textContent = 'Access Denied';
+                els.authGateMessage.textContent = 'This page is restricted to the Coffee Go admin account.';
+                els.authGateLoginLink.classList.add('hidden');
+                els.authGateHomeLink.classList.remove('hidden');
+                els.authGate.classList.remove('hidden');
             } else {
                 if (unsubscribe) {
                     unsubscribe();
@@ -530,6 +553,10 @@
                 els.dashboard.classList.add('hidden');
                 els.logoutBtn.classList.add('hidden');
                 els.livePill.classList.add('hidden');
+                els.authGateTitle.textContent = 'Admin Sign-In Required';
+                els.authGateMessage.textContent = 'Sign in with your Firebase admin account to view and manage customer orders from Firestore.';
+                els.authGateLoginLink.classList.remove('hidden');
+                els.authGateHomeLink.classList.add('hidden');
                 els.authGate.classList.remove('hidden');
             }
         }

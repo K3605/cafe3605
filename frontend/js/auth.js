@@ -16,6 +16,7 @@ import {
 import { auth, isSyntheticPhoneEmail, phoneToSyntheticEmail } from './firebase-config.js';
 
 const SESSION_KEY = 'coffeego_session_v1';
+const ADMIN_EMAIL = 'sharmakishan90731@gmail.com';
 
 let recaptchaVerifier = null;
 let recaptchaContainerId = null;
@@ -98,6 +99,11 @@ function getSession() {
 
 function isAuthenticated() {
     return Boolean(auth.currentUser);
+}
+
+function isAdmin() {
+    const email = auth.currentUser?.email || '';
+    return email.trim().toLowerCase() === ADMIN_EMAIL;
 }
 
 function getCurrentUser() {
@@ -422,6 +428,8 @@ export const CoffeeGoAuth = {
     formatFirebaseError,
     getSession,
     isAuthenticated,
+    isAdmin,
+    ADMIN_EMAIL,
     getCurrentUser,
     waitForAuthReady,
     loginWithPassword,
